@@ -120,6 +120,12 @@ exports.snapshot = function snapshot(now = Date.now()) {
     // A pi agent next to it, so the office shows a non-Claude kind.
     { ...agent('w11:p2', 'w11', P.officeTest, 'idle', 'π - office-test', 1027), agent: 'pi' },
   ];
+  const MODELS = {
+    'wR:p1': ['claude-sonnet-5-5', 'medium'], 'wF:p2': ['claude-opus-5-5', 'high'], 'wZ:p1': ['claude-opus-5-5', 'xhigh'],
+    'wY:p1': ['claude-haiku-5-5', 'low'], 'wB:p1': ['claude-fable-5-1', 'max'], 'wB:p2': ['claude-sonnet-5-5', 'low'],
+    'wB:p3': ['claude-haiku-5-5', null], 'wP:p1': ['claude-opus-5-5', 'high'], 'w11:p1': ['claude-sonnet-5-5', 'medium'],
+  };
+  for (const a of agents) if (MODELS[a.pane_id]) [a.model, a.effort] = MODELS[a.pane_id];
   const panes = [
     ...agents,
     pane('w1:p4', 'w1', P.officeMain),

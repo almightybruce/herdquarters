@@ -20,6 +20,7 @@ const { peekClipboard } = require('./clipboard-peek');
 const { Updater } = require('./updater');
 const { UsageMonitor, readClaude, readCodex, probeDir } = require('./usage');
 const { writeTapSettings, contextDir, contextFiles, readContexts, trackAgents, attachContext, contextPayload, pruneContexts } = require('./context');
+const { createAgentModels } = require('./agent-models');
 app.setName(APP_NAME); // the menu bar and dock label come from the bundle: see scripts/brand.js
 // Electron derives the data directory from the product name; keep the one the
 // app has always used so settings and orchestrators stay where they are.
@@ -51,6 +52,7 @@ if (!process.env.OFFICE_SCREENSHOT && !devUserData && !app.requestSingleInstance
 }
 
 const client = new HerdrClient();
+const agentModels = createAgentModels();
 let win = null;
 const toRenderer = (channel, payload) => { if (win && !win.isDestroyed()) win.webContents.send(channel, payload); };
 const terminals = new StreamManager(toRenderer);
@@ -230,6 +232,8 @@ async function refreshOnce() {
   try {
     const askedAt = Date.now();
     const result = await client.request('session.snapshot');
+    // Before withContext, so lastRaw keeps model and effort for the context-only redraws.
+    await agentModels.annotate(result.snapshot);
     const snapshot = withContext(result.snapshot, askedAt);
     lastRaw = result.snapshot;
     lastGood = snapshot;

@@ -1,7 +1,8 @@
 // Pixel-art desk + person for the "office" layout, in the same chibi style as
 // the welcome tour (scenes.js): round heads, blush, a little smile, sitting
 // behind a wooden desk with a laptop. Same characters as figure.js
-// (window.CHARACTERS), drawn on a 44x54 unit grid at 3 screen px per unit.
+// (window.CHARACTERS), drawn on a 44x54 unit grid at 3 screen px per unit,
+// 60 tall with the model sign.
 // Working, idle and unknown sit behind the desk; blocked and alert stand up
 // with a hand raised; done climbs onto the desk to wave.
 // Groups carry class names (.person, .head, .arm-l, .arm-r, .frame, .bubble,
@@ -61,6 +62,28 @@
   const QUESTION = ['.###.', '#...#', '....#', '..##.', '..#..', '.....', '..#..'];
   const BANG = ['##', '##', '##', '##', '##', '..', '##'];
   const CHECK = ['......#', '.....##', '#...##.', '##.##..', '.###...', '..#....'];
+
+  const SIGN_H = 6;
+  const FAMILIES = [
+    { re: /fable/i, name: 'Fable', ink: '#9c3487' },
+    { re: /opus/i, name: 'Opus', ink: '#ad4f2a' },
+    { re: /sonnet/i, name: 'Sonnet', ink: '#5a40c2' },
+    { re: /haiku/i, name: 'Haiku', ink: '#137566' },
+  ];
+  const EFFORT_SHORT = { minimal: 'min', low: 'low', medium: 'med', high: 'high', xhigh: 'xhigh', max: 'max' };
+  const clip = (s, n) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+  const escText = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  function modelName(model) {
+    const f = FAMILIES.find((m) => m.re.test(model));
+    return f ? { name: f.name, ink: f.ink } : { name: clip(model.replace(/^claude-/, ''), 8), ink: '#3f475a' };
+  }
+  function floorSign(model, effort) {
+    const g = new Grid();
+    g.box(4, H - 2, 36, SIGN_H, '#fff6e8', '#8a90aa');
+    const m = modelName(model);
+    const e = effort ? clip(EFFORT_SHORT[effort] || effort, 5) : '';
+    return `<g class="model-sign">${g.svg()}<text x="22" y="${H + 2.45}" text-anchor="middle" font-family="${FONT}" font-size="4.1" font-weight="800"><tspan fill="${m.ink}">${escText(m.name)}</tspan>${e ? `<tspan fill="#6b7290"> · ${escText(e)}</tspan>` : ''}</text></g>`;
+  }
 
   // ---- a chibi person, 12 wide and 20 tall from (x, y), facing us ----
   // Head x+1..x+10 by y..y+8, body x+2..x+9 by y+9..y+15, legs below.
@@ -532,8 +555,10 @@
     const name = pose === 'empty' || !ch ? '' : NAMES[((character % NAMES.length) + NAMES.length) % NAMES.length];
     // A desk with someone at it (or out at the boss) has their own mug and item.
     const deskOpts = ch && pose !== 'empty' ? { ...opts, character } : opts;
-    return `<svg class="figure figure-office" viewBox="0 0 ${W} ${H}" width="${W * U}" height="${H * U}" shape-rendering="crispEdges" aria-hidden="true">
-      ${scene(pose, ch, name, deskOpts)}${opts.ctx?.full ? compactNote() : ''}${energy(opts.ctx)}${opts.ctx?.from ? sweep(opts.ctx.from) : ''}
+    const sign = ch && pose !== 'empty' && typeof opts.model === 'string' && opts.model ? floorSign(opts.model, opts.effort) : '';
+    const h = sign ? H + SIGN_H : H;
+    return `<svg class="figure figure-office" viewBox="0 0 ${W} ${h}" width="${W * U}" height="${h * U}" shape-rendering="crispEdges" aria-hidden="true">
+      ${scene(pose, ch, name, deskOpts)}${opts.ctx?.full ? compactNote() : ''}${energy(opts.ctx)}${opts.ctx?.from ? sweep(opts.ctx.from) : ''}${sign}
     </svg>`;
   };
 })();

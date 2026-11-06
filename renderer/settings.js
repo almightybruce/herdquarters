@@ -1,7 +1,7 @@
-// User settings: theme, UI scale, how desks show context use, the orchestrator tabs' order, terminal layout, panel width, sidebar, editor, QA review, alert sound, herdr autostart, updates, office animals, boss instructions, the Move HQ location, the assistant (on, name, kind of bird, morning time, days, dart board), plan usage in the status bar (on, what it shows, how often). Stored per machine.
+// User settings: theme, UI scale, how desks show context use, the orchestrator tabs' order, terminal layout, panel width, sidebar, model signs, editor, QA review, alert sound, herdr autostart, updates, office animals, boss instructions, the Move HQ location, the assistant (on, name, kind of bird, morning time, days, dart board), plan usage in the status bar (on, what it shows, how often). Stored per machine.
 (function () {
   const KEY = 'agent-office.settings';
-  const DEFAULTS = { scale: 0.85, termLayout: 'split', panelWidth: 46, sidebar: true, sidebarWidth: 250, activeTab: 'office', tabOrder: null, orchRoot: '', orchAgent: 'claude', qa: false, alertSound: true, herdrAutostart: true, cats: true, dogs: true, petsHidden: false, instructions: '', editor: 'code', style: 'toybox', theme: 'midnight', mode: 'dark', assistant: true, assistantName: 'PiPi', pipiSpecies: 'theme', morning: '08:30', assistantDays: [1, 2, 3, 4, 5], dartBoard: false, updateMode: 'ask', usageMeter: true, usageInterval: 10, usageShow: 'remaining', contextOnDesks: true, location: 'office', seasonal: true };
+  const DEFAULTS = { scale: 0.85, termLayout: 'split', panelWidth: 46, sidebar: true, sidebarWidth: 250, modelSigns: true, activeTab: 'office', tabOrder: null, orchRoot: '', orchAgent: 'claude', qa: false, alertSound: true, herdrAutostart: true, cats: true, dogs: true, petsHidden: false, instructions: '', editor: 'code', style: 'toybox', theme: 'midnight', mode: 'dark', assistant: true, assistantName: 'PiPi', pipiSpecies: 'theme', morning: '08:30', assistantDays: [1, 2, 3, 4, 5], dartBoard: false, updateMode: 'ask', usageMeter: true, usageInterval: 10, usageShow: 'remaining', contextOnDesks: true, location: 'office', seasonal: true };
   let settings = { ...DEFAULTS };
   try { settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { /* keep defaults */ }
   // The paw that hid the animals is gone; Settings > Appearance turns them on
@@ -107,6 +107,7 @@
     for (const $d of $pop.querySelectorAll('input[name=assistantDays]')) $d.checked = days().includes(Number($d.value));
     const $dart = $pop.querySelector('#set-dartboard'); if ($dart) $dart.checked = !!settings.dartBoard;
     renderLocations();
+    const $ms = $pop.querySelector('#set-model-signs'); if ($ms) $ms.checked = settings.modelSigns !== false;
     const $snd = $pop.querySelector('#set-alert-sound'); if ($snd) $snd.checked = settings.alertSound !== false;
     const $cats = $pop.querySelector('#set-cats'); if ($cats) $cats.checked = !!settings.cats;
     const $dogs = $pop.querySelector('#set-dogs'); if ($dogs) $dogs.checked = !!settings.dogs;
@@ -228,6 +229,7 @@
     if (e.target.id === 'set-dartboard') set({ dartBoard: e.target.checked });
     if (e.target.id === 'set-context-on-desks') set({ contextOnDesks: e.target.checked });
     if (e.target.id === 'set-seasonal') set({ seasonal: e.target.checked });
+    if (e.target.id === 'set-model-signs') set({ modelSigns: e.target.checked });
     if (e.target.name === 'assistantDays') set({ assistantDays: [...$pop.querySelectorAll('input[name=assistantDays]:checked')].map((d) => Number(d.value)).sort((a, b) => a - b) });
     // QA review: new orchestrators get it from the wizard; running ones get the flag now.
     if (e.target.id === 'set-alert-sound') { set({ alertSound: e.target.checked }); if (e.target.checked) window.officeAlerts?.chime(); }
