@@ -18,6 +18,7 @@ const { createFolderPicker } = require('./folder-picker');
 const { peekClipboard } = require('./clipboard-peek');
 const { Updater } = require('./updater');
 const { UsageMonitor, readClaude, readCodex, probeDir } = require('./usage');
+const { writeTapSettings, contextDir, contextFiles, readContexts, trackAgents, attachContext, contextPayload, pruneContexts } = require('./context');
 app.setName(APP_NAME); // the menu bar and dock label come from the bundle: see scripts/brand.js
 // Electron derives the data directory from the product name; keep the one the
 // app has always used so settings and orchestrators stay where they are.
@@ -82,10 +83,41 @@ function ensureOrchestrators() {
     qaTemplate: require('node:fs').readFileSync(path.join(__dirname, 'qa-brief.md'), 'utf8'),
     opsTemplate: require('node:fs').readFileSync(path.join(__dirname, 'ops-brief.md'), 'utf8'),
     slackTemplate: require('node:fs').readFileSync(path.join(__dirname, 'slack-brief.md'), 'utf8'),
+    claudeSettings: ensureContextSettings(),
     onChange: () => toRenderer('orchestrators', orchestrators.list()),
   });
   if (!process.env.OFFICE_FIXTURE) orchestrators.refreshBriefs();
   return orchestrators;
+}
+
+// Context piles on the desks (context.js): the settings every Claude agent the
+// office starts gets, and the folder their status lines write to. null in
+// fixture and screenshot runs, which start no agents.
+let contextSettings;
+let agentSince = null;
+let contextTimer = null;
+function ensureContextSettings() {
+  if (contextSettings !== undefined) return contextSettings;
+  contextSettings = null;
+  if (process.env.OFFICE_FIXTURE || process.env.OFFICE_SCREENSHOT) return null;
+  try {
+    contextSettings = writeTapSettings({ userData: app.getPath('userData') });
+    require('node:fs').watch(contextDir(app.getPath('userData')), () => { clearTimeout(contextTimer); contextTimer = setTimeout(resendContext, 300); });
+  } catch (err) { console.warn(`context: ${err.message}`); }
+  return contextSettings;
+}
+function withContext(snapshot, askedAt) {
+  if (!ensureContextSettings() || !snapshot) return snapshot;
+  const dir = contextDir(app.getPath('userData'));
+  agentSince = trackAgents(agentSince, snapshot.agents);
+  let names = contextFiles(dir);
+  try { names = pruneContexts(dir, names, snapshot, askedAt); } catch (err) { console.warn(`context: ${err.message}`); }
+  return attachContext(snapshot, readContexts(dir, names), agentSince);
+}
+// A status line wrote: the last snapshot again with the new readings, without asking herdr or git.
+function resendContext() {
+  if (!lastRaw) return;
+  send(contextPayload(lastRaw, readContexts(contextDir(app.getPath('userData'))), agentSince || new Map()));
 }
 
 // Structural events: anything that adds, removes, moves or focuses a
@@ -170,6 +202,7 @@ let statusSub = null;
 let statusSubKey = '';
 let refreshTimer = null;
 let lastGood = null;
+let lastRaw = null; // the last herdr snapshot before withContext, null while herdr fails
 // Autostart: the setting lives in the renderer and arrives over IPC.
 const autostart = { enabled: null, starting: false, lastAttemptAt: null, failed: null };
 
@@ -191,7 +224,8 @@ async function refreshOnce() {
   try {
     const askedAt = Date.now();
     const result = await client.request('session.snapshot');
-    const snapshot = result.snapshot;
+    const snapshot = withContext(result.snapshot, askedAt);
+    lastRaw = result.snapshot;
     lastGood = snapshot;
     ensureStatusSubscription(snapshot);
     const worktrees = await worktreeLister.list(snapshot);
@@ -201,6 +235,7 @@ async function refreshOnce() {
     runSlack({ store, client, snapshot }).catch((err) => console.warn(`slack: ${err.message || err}`));
     send({ ok: true, snapshot, worktrees, orchestrators: store.list(), archived, at: Date.now() });
   } catch (err) {
+    lastRaw = null;
     await maybeStartHerdr(err.code);
     send({ ok: false, error: String(err.message || err), snapshot: lastGood, herdr: herdrStatus(), at: Date.now() });
   }
@@ -533,8 +568,11 @@ ipcMain.handle('pane-process-info', async (_e, { pane_id }) => {
   try { const r = await client.request('pane.process_info', { pane_id }); return { ok: true, info: r.process_info }; }
   catch (err) { return { ok: false, error: String(err.message || err) }; }
 });
-ipcMain.handle('agent-start', (_e, { pane_id, name, kind }) =>
-  wt(() => client.request('agent.start', { pane_id, name, kind: AGENT_KINDS.includes(kind) ? kind : 'claude', timeout_ms: 60000 })));
+ipcMain.handle('agent-start', (_e, { pane_id, name, kind }) => {
+  const k = AGENT_KINDS.includes(kind) ? kind : 'claude';
+  const args = ensureOrchestrators().agentArgs(k);
+  return wt(() => client.request('agent.start', { pane_id, name, kind: k, timeout_ms: 60000, ...(args.length ? { args } : {}) }));
+});
 
 // Sent by renderer/ready.js once every part of the window has set itself up.
 ipcMain.on('renderer-ready', () => updater.loaded());

@@ -183,3 +183,11 @@ test('a saved usage display that is neither used nor remaining shows remaining',
   assert.strictEqual(shows.at(-1), 'remaining');
   assert.strictEqual($pop.els['#set-usage-show'].value, 'remaining');
 });
+
+test('context shows on desks on a fresh install and can be turned off', () => {
+  const fresh = load();
+  assert.strictEqual(fresh.settings.get().contextOnDesks, true);
+  fresh.settings.set({ contextOnDesks: false });
+  assert.strictEqual(fresh.saved().contextOnDesks, false);
+  assert.strictEqual(load({ contextOnDesks: false }).settings.get().contextOnDesks, false);
+});

@@ -273,3 +273,50 @@ test('a Slack check does not make the tab card say working', () => {
   assert.strictEqual(ticketCard(o, [desk('s', 'working', { role: 'slack' }), desk('b', 'idle', { role: 'boss' })], T).state, 'idle');
   assert.strictEqual(ticketCard(o, [desk('s', 'working', { role: 'slack' }), desk('w', 'working', { role: 'worker' })], T).state, 'working');
 });
+
+const { contextLevel, pileState, wantsCompact, batteryCharge, energyText, deskContext } = require('../renderer/view');
+
+test('context levels follow the breakpoints: under 30%, 30–50, 50–65, 65 and up', () => {
+  const cases = [[null, null], [undefined, null], [NaN, null], [0, 0], [29, 0], [30, 1], [49, 1], [50, 2], [64, 2], [65, 3], [100, 3]];
+  for (const [pct, level] of cases) assert.strictEqual(contextLevel(pct), level, String(pct));
+});
+
+test('each level has its paper pile, and the "compact?" note from 65% on', () => {
+  assert.deepStrictEqual([12, 38, 57, 81].map((pct) => pileState(contextLevel(pct))), ['none', 'small', 'tall', 'spill']);
+  assert.strictEqual(pileState(null), null, 'no reading, no pile');
+  assert.deepStrictEqual([12, 38, 64, 65, 81].map((pct) => wantsCompact(contextLevel(pct))), [false, false, false, true, true]);
+  assert.strictEqual(wantsCompact(null), false);
+});
+
+test('the energy battery drains as the context fills', () => {
+  assert.strictEqual(batteryCharge(null), null);
+  assert.deepStrictEqual([0, 12, 25, 26, 57, 74, 76, 81, 100].map((p) => batteryCharge(p).segments), [4, 4, 3, 3, 2, 2, 1, 1, 0]);
+  assert.deepStrictEqual([12, 38, 57, 81].map((p) => batteryCharge(p).level), [0, 1, 2, 3]);
+  assert.strictEqual(energyText({ pct: 81 }), 'Energy 19% · 81% of context used');
+  assert.strictEqual(energyText({ pct: 57.4 }), 'Energy 43% · 57% of context used');
+  assert.strictEqual(energyText({ pct: null, compactedAt: 5 }), 'Energy 100% · compacted, waiting for the next reply', 'just compacted: the battery is full');
+  assert.strictEqual(energyText({ pct: null, compactedAt: null }), null);
+  assert.strictEqual(energyText(null), null);
+});
+
+test('a desk plays a compaction once, and never one from before it first drew', () => {
+  const first = deskContext(undefined, { pct: 12, compactedAt: 500 }, 1000);
+  assert.deepStrictEqual([first.level, first.from], [0, null], 'compacted before the office opened: nothing plays');
+  const full = deskContext(first.state, { pct: 72, compactedAt: 500 }, 2000);
+  assert.deepStrictEqual([full.level, full.from], [3, null]);
+  const swept = deskContext(full.state, { pct: null, compactedAt: 2500 }, 3000);
+  assert.deepStrictEqual([swept.level, swept.pct, swept.from], [0, null, { level: 3, pct: 72 }], 'no new reading yet: low');
+  const after = deskContext(swept.state, { pct: 8, compactedAt: 2500 }, 4000);
+  assert.deepStrictEqual([after.level, after.from], [0, null], 'plays once');
+  assert.strictEqual(deskContext(undefined, null).level, null);
+});
+
+test('a level that dropped just before the compaction landed is the one played', () => {
+  const tall = deskContext(deskContext(undefined, null, 0).state, { pct: 55 }, 1000);
+  const dropped = deskContext(tall.state, { pct: 6 }, 2000);
+  assert.strictEqual(dropped.from, null);
+  assert.deepStrictEqual(deskContext(dropped.state, { pct: 6, compactedAt: 2100 }, 3000).from, { level: 2, pct: 55 });
+  assert.strictEqual(deskContext(dropped.state, { pct: 6, compactedAt: 2100 }, 60_000).from, null, 'too long ago to belong together');
+  const tidy = deskContext(deskContext(undefined, { pct: 10 }, 0).state, { pct: 10, compactedAt: 5 }, 1);
+  assert.strictEqual(tidy.from, null, 'nothing to play');
+});

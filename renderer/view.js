@@ -137,6 +137,52 @@
   // Whether the phone on this desk rings now: not while the watcher is on a call checking.
   function deskRings(desk) { return desk.role === 'slack' && !desk.seat && !!desk.ring && desk.pose !== 'working'; }
 
+  // How full an agent's context window is, in the user's steps: 0 under 30%,
+  // 1 to 50%, 2 to 65%, 3 above; null without a reading.
+  function contextLevel(pct) {
+    if (typeof pct !== 'number' || !Number.isFinite(pct)) return null;
+    return pct >= 65 ? 3 : pct >= 50 ? 2 : pct >= 30 ? 1 : 0;
+  }
+  // The paper on a desk at each level, and the "compact?" note from the last one on.
+  const PILES = ['none', 'small', 'tall', 'spill'];
+  function pileState(level) { return level === null || level === undefined ? null : PILES[level] ?? null; }
+  const wantsCompact = (level) => level === 3;
+  // The battery by the desk is the agent's energy: a full one is an empty context window.
+  const BATTERY_SEGMENTS = 4;
+  function batteryCharge(pct) {
+    const level = contextLevel(pct);
+    if (level === null) return null;
+    return { level, segments: Math.max(0, Math.min(BATTERY_SEGMENTS, Math.ceil((100 - pct) / (100 / BATTERY_SEGMENTS)))) };
+  }
+  // The hover line for a snapshot agent's context. Right after a compaction there is no reading until the next reply.
+  function energyText(context) {
+    const pct = context?.pct;
+    if (typeof pct !== 'number' || !Number.isFinite(pct)) return context?.compactedAt ? 'Energy 100% · compacted, waiting for the next reply' : null;
+    const used = Math.max(0, Math.min(100, Math.round(pct)));
+    return `Energy ${100 - used}% · ${used}% of context used`;
+  }
+  // A desk's context now, and the reading it had before the agent compacted
+  // since the desk last drew (from: null when there is nothing to play). prev
+  // is the state the desk kept from its last draw, undefined on its first: an
+  // agent that compacted before the office opened plays nothing. The status
+  // line can report the smaller context just before the compaction hook
+  // lands, so a level that dropped moments ago is the one played.
+  const CHANGE_LATE_MS = 15_000;
+  function deskContext(prev, context, now = Date.now()) {
+    const pct = typeof context?.pct === 'number' ? context.pct : null;
+    const compactedAt = context?.compactedAt || 0;
+    // Right after a compaction main has no new reading yet, but it is low.
+    const level = contextLevel(pct) ?? (compactedAt ? 0 : null);
+    let from = null;
+    if (prev && compactedAt > prev.compactedAt) {
+      const recentDrop = prev.dropped && now - prev.dropped.at < CHANGE_LATE_MS ? prev.dropped : null;
+      const before = prev.level ? { level: prev.level, pct: prev.pct } : recentDrop;
+      if (before?.level) from = { level: before.level, pct: before.pct };
+    }
+    const dropped = from ? null : prev?.level && !level ? { level: prev.level, pct: prev.pct, at: now } : prev?.dropped || null;
+    return { level, pct, from, state: { level, pct, compactedAt, dropped } };
+  }
+
   // The orchestrator a checkout belongs to, by its branch: the orchestrator's
   // branch, `<branch>--<variant>` for another worktree in the same repo (git
   // allows one worktree per branch), such as two alternative implementations,
@@ -215,6 +261,6 @@
     return { slugs, seen: next };
   }
 
-  const api = { justFinished, ticketCard, waitingCount, slackOnlyWaiting, officeFloors, orchestratorFloors, needsAttention, workerPose, helperPose, archivedNotice, orchestratorForBranch, orchestratorForRoom, fromWorker, helperRole, seatsFor, seatSign, activeAlerts, newAlertKeys, recoveredAlerts, slackWaiting, slackTicket, slackRings, deskRings, SEATS };
+  const api = { justFinished, ticketCard, waitingCount, slackOnlyWaiting, officeFloors, orchestratorFloors, needsAttention, workerPose, helperPose, archivedNotice, orchestratorForBranch, orchestratorForRoom, fromWorker, helperRole, seatsFor, seatSign, activeAlerts, newAlertKeys, recoveredAlerts, slackWaiting, slackTicket, slackRings, deskRings, contextLevel, PILES, pileState, wantsCompact, batteryCharge, energyText, deskContext, SEATS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else window.officeView = api;
 })();

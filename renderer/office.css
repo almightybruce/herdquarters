@@ -220,6 +220,43 @@ body.layout-office .ring .ring-marks { animation: px-ring-marks 2s steps(1) infi
 @keyframes px-ring-hop { 0%, 12%, 24%, 36% { transform: translateY(-1px); } 6%, 18%, 30%, 42%, 100% { transform: none; } }
 @keyframes px-ring-marks { 0% { visibility: visible; } 45%, 100% { visibility: hidden; } }
 
+/* context (figure-office.js): after a compaction the old pile slides off the
+   desk into the bin and the energy battery recharges in four frames, once;
+   then the new state shows */
+body.layout-office .pile-sweep { animation: px-once-all 1.8s steps(1) forwards; }
+body.layout-office .ctx-change { animation: px-once-all 1.6s steps(1) forwards; }
+body.layout-office .ctx-change .cf1 { animation: px-quarter-1 1.6s steps(1) forwards; }
+body.layout-office .ctx-change .cf2 { animation: px-quarter-2 1.6s steps(1) forwards; }
+body.layout-office .ctx-change .cf3 { animation: px-quarter-3 1.6s steps(1) forwards; }
+body.layout-office .ctx-change .cf4 { animation: px-quarter-4 1.6s steps(1) forwards; }
+body.layout-office .ctx-after { animation: px-once-late 1.6s steps(1) forwards; }
+@keyframes px-quarter-1 { 0% { visibility: visible; } 25%, 100% { visibility: hidden; } }
+@keyframes px-quarter-2 { 0% { visibility: hidden; } 25% { visibility: visible; } 50%, 100% { visibility: hidden; } }
+@keyframes px-quarter-3 { 0% { visibility: hidden; } 50% { visibility: visible; } 75%, 100% { visibility: hidden; } }
+@keyframes px-quarter-4 { 0% { visibility: hidden; } 75%, 100% { visibility: visible; } }
+/* the battery in the theme's own colours: fine, getting full, nearly full, full */
+body.layout-office .bat-l0 { fill: var(--done); }
+body.layout-office .bat-l1 { fill: var(--warn); }
+body.layout-office .bat-l2 { fill: color-mix(in srgb, var(--warn), var(--blocked)); }
+body.layout-office .bat-l3 { fill: var(--blocked); }
+/* too much work (figure-office.js, 65% and up): the spiral eyes turn a
+   quarter at a time and the chicks and stars circle the head in eight steps */
+body.layout-office .dizzy-eyes .s1 { animation: px-quarter-1 0.8s steps(1) infinite; }
+body.layout-office .dizzy-eyes .s2 { animation: px-quarter-2 0.8s steps(1) infinite; }
+body.layout-office .dizzy-eyes .s3 { animation: px-quarter-3 0.8s steps(1) infinite; }
+body.layout-office .dizzy-eyes .s4 { animation: px-quarter-4 0.8s steps(1) infinite; }
+body.layout-office .dizzy-birds .orbit { animation: px-eighth 1.6s steps(1) infinite; }
+body.layout-office .dizzy-birds .o2 { animation-delay: -1.4s; }
+body.layout-office .dizzy-birds .o3 { animation-delay: -1.2s; }
+body.layout-office .dizzy-birds .o4 { animation-delay: -1s; }
+body.layout-office .dizzy-birds .o5 { animation-delay: -0.8s; }
+body.layout-office .dizzy-birds .o6 { animation-delay: -0.6s; }
+body.layout-office .dizzy-birds .o7 { animation-delay: -0.4s; }
+body.layout-office .dizzy-birds .o8 { animation-delay: -0.2s; }
+@keyframes px-eighth { 0% { visibility: visible; } 12.5%, 100% { visibility: hidden; } }
+body.layout-office .pile-sweep .swept { animation: px-sweep 1.4s steps(1) forwards; }
+@keyframes px-sweep { 0% { transform: none; } 15% { transform: translateX(2px); } 30% { transform: translateX(5px); } 45% { transform: translate(8px, 3px); } 60% { transform: translate(10px, 9px); } 75%, 100% { transform: translate(10px, 16px); } }
+
 body.layout-office .pose-blocked .person { animation: px-hop 0.8s steps(1) infinite; }
 body.layout-office .pose-alert .person { animation: px-hop 0.5s steps(1) infinite; }
 @keyframes px-hop { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-1px); } }
@@ -259,6 +296,11 @@ body.layout-office .pose-idle .steam { animation: px-steam 1.8s steps(1) infinit
   /* the phone: straight to the ear or the cradle, all three dots, and a ring
      that shows as still marks instead of a shake */
   body.layout-office :is(.pick-up, .hung-up, .call-bubble, .ring) *, body.layout-office .on-call .talk { animation: none !important; }
+  /* context: the new state straight away */
+  body.layout-office :is(.pile-sweep, .ctx-change) { display: none; }
+  /* too much work: still eyes, chicks and stars, no turning or circling */
+  body.layout-office :is(.dizzy-eyes .spin, .dizzy-birds .orbit) { animation: none; }
+  body.layout-office .ctx-after { animation: none; }
 }
 
 /* Move HQ (location-art.js): a prop beside the window and an overlay on the

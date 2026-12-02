@@ -27,6 +27,14 @@ function group(svg, open) {
 const pixels = (svg) => [...svg.matchAll(/<rect x="(-?\d+)" y="(-?\d+)" width="(\d+)" height="(\d+)" fill="([^"]+)"/g)]
   .flatMap((r) => Array.from({ length: +r[3] * +r[4] }, (_, i) => ({ x: +r[1] + (i % +r[3]), y: +r[2] + Math.floor(i / +r[3]), fill: r[5] })));
 const near = (a, b) => Math.abs(a.x - b.x) <= 1 && Math.abs(a.y - b.y) <= 1;
+// What everyone wears in each Move HQ location (location-art.js), and null for the Office.
+function wears() {
+  const window = {};
+  const document = { getElementById: () => null, createElement: () => ({}), head: { appendChild() {} }, body: { dataset: {} } };
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../renderer/location-art.js'), 'utf8'), vm.createContext({ window, document }), { filename: 'location-art.js' });
+  const art = window.officeLocationArt;
+  return [['office', null], ...Object.keys(art.ART).map((id) => { art.set(id); return [id, art.wear()]; })];
+}
 
 test('idle and working seated poses differ in posture, not just screen colour', () => {
   const w = load();
@@ -194,4 +202,147 @@ test('the phone, its handset and bubble leave room for the role sign above the c
       if (g) assert.deepStrictEqual(pixels(g).filter(inSign), [], open);
     }
   }
+});
+
+const PAPER = '#fffdf5';
+const ctx = (extra) => ({ ctx: { pile: 'none', ...extra } });
+test('a desk shows a bigger paper pile for each context step, and none without one', () => {
+  const w = load();
+  const paper = (opts) => pixels(w.figureOfficeSVG('working', 2, opts)).filter((p) => p.fill === PAPER);
+  assert.strictEqual(paper({}).length, 0);
+  assert.strictEqual(paper(ctx({ pile: 'none' })).length, 0);
+  const counts = ['small', 'tall', 'spill'].map((pile) => paper(ctx({ pile })).length);
+  assert.ok(counts[0] > 0 && counts[0] < counts[1] && counts[1] < counts[2], counts.join(' < '));
+  assert.ok(paper(ctx({ pile: 'spill' })).some((p) => p.y > 34), 'a full pile spills off the desk');
+  assert.ok(paper(ctx({ pile: 'tall' })).every((p) => p.y <= 32), 'a tall one stays on the desktop');
+  for (const pose of ['idle', 'blocked', 'done', 'away']) assert.ok(pixels(w.figureOfficeSVG(pose, 2, ctx({ pile: 'small' }))).some((p) => p.fill === PAPER), pose);
+});
+
+test('the pile keeps clear of the laptop, the status light and the mug', () => {
+  const w = load();
+  const bare = pixels(w.figureOfficeSVG('working', 2, {}));
+  const px = pixels(w.figureOfficeSVG('working', 2, ctx({ pile: 'spill' })));
+  const at = (list, x, y) => list.filter((p) => p.x === x && p.y === y).pop()?.fill;
+  for (const [x, y] of [[34, 31], [35, 32], [20, 30], [10, 31]]) assert.strictEqual(at(px, x, y), at(bare, x, y), `${x},${y}`);
+});
+
+test('a sweep draws the old pile and a bin once, outside the desk scene', () => {
+  const w = load();
+  assert.doesNotMatch(w.figureOfficeSVG('working', 2, ctx({ pile: 'tall' })), /pile-sweep/);
+  const svg = w.figureOfficeSVG('working', 2, ctx({ from: 'spill' }));
+  const g = group(svg, '<g class="pile-sweep">');
+  assert.ok(g && group(g, '<g class="swept">'));
+  assert.ok(pixels(group(g, '<g class="swept">')).some((p) => p.fill === PAPER));
+  assert.strictEqual(pixels(svg.replace(g, '')).filter((p) => p.fill === PAPER).length, 0, 'the desk itself is tidy');
+});
+
+test('the "compact?" note sits on the desk front, below everything on the desktop', () => {
+  const w = load();
+  assert.doesNotMatch(w.figureOfficeSVG('working', 2, ctx({ pile: 'spill' })), /compact-note/);
+  for (const opts of [{ tag: '#ff7ab6' }, { boss: true }, { phone: true }, { phone: true, ring: true }]) {
+    for (const pose of ['working', 'idle', 'blocked', 'done']) {
+      const svg = w.figureOfficeSVG(pose, 2, { ...opts, ...ctx({ pile: 'spill', full: true }) });
+      const note = group(svg, '<g class="compact-note">');
+      assert.ok(note && /compact\?/.test(note), `${JSON.stringify(opts)} ${pose}`);
+      const px = pixels(note);
+      // The desktop and all on it (pile, flag, lamp, phone) end at y 34 and the
+      // nameplate at 43; the legs are at x 8-9 and 34-35, the battery at x 0-4,
+      // the spilled sheet on the floor from x 38.
+      assert.ok(px.every((p) => p.y >= 44 && p.x >= 10 && p.x <= 33), 'clear of the desktop, nameplate, legs, battery and floor sheet');
+      assert.match(note, /textLength="18"/, 'the word fits the note');
+    }
+  }
+});
+
+test('the energy battery has one segment per quarter of charge in the level’s colour, and recharges in four frames', () => {
+  const w = load();
+  assert.doesNotMatch(w.figureOfficeSVG('working', 2, ctx({})), /bat-seg/);
+  const svg = w.figureOfficeSVG('working', 2, ctx({ battery: { segments: 2, level: 2 } }));
+  assert.strictEqual(svg.match(/class="bat-seg bat-l2"/g).length, 2);
+  const recharge = w.figureOfficeSVG('working', 2, ctx({ battery: { segments: 4, level: 0 }, batteryFrom: { segments: 1, level: 3 } }));
+  const frames = group(recharge, '<g class="ctx-change">');
+  assert.deepStrictEqual([1, 2, 3, 4].map((i) => (group(frames, `<g class="cf cf${i}"`).match(/bat-seg/g) || []).length), [1, 2, 3, 4]);
+  assert.ok(group(recharge, '<g class="ctx-after">'));
+});
+
+const INKC = '#2b2d42';
+test('too much work: a working agent gets spinning eyes and circling chicks and stars, one asking for help only the eyes, the rest nothing', () => {
+  const w = load();
+  assert.doesNotMatch(w.figureOfficeSVG('working', 2, ctx({ pile: 'spill' })), /dizzy/, 'only when full');
+  for (const opts of [{ tag: '#ff7ab6' }, { boss: true }, { phone: true }]) {
+    const svg = w.figureOfficeSVG('working', 2, { ...opts, ...ctx({ full: true }) });
+    const eyes = group(svg, '<g class="dizzy-eyes">');
+    assert.ok(eyes && group(svg, '<g class="head">').includes('dizzy-eyes'), `${JSON.stringify(opts)}: the eyes sway with the head`);
+    const turns = [1, 2, 3, 4].map((i) => pixels(group(eyes, `<g class="spin s${i}"`)));
+    assert.ok(turns.every((t) => t.length === 12 && t.every((p) => p.fill === INKC)), 'two rings of six');
+    assert.strictEqual(new Set(turns.map((t) => JSON.stringify(t))).size, 4, 'each quarter turn is different');
+    const birds = group(svg, '<g class="dizzy-birds">');
+    assert.strictEqual((birds.match(/class="orbit o/g) || []).length, 8);
+    assert.match(birds, /<g class="orbit o2" visibility="hidden">/, 'without CSS one still step shows');
+    for (let f = 1; f <= 8; f++) {
+      const step = pixels(group(birds, `<g class="orbit o${f}"`));
+      assert.strictEqual(step.length, 24, `step ${f}: two chicks of seven pixels and two stars of five, none on another`);
+      assert.strictEqual(step.filter((p) => p.fill === '#ffd23f').length, 6, `step ${f}: two chicks`);
+    }
+    // the chicks flap: a wing pixel above the body in one step, below it in the next
+    const wing = (f) => pixels(group(birds, `<g class="orbit o${f}"`)).filter((p) => p.fill === '#e8a317').map((p) => p.y).sort().join();
+    assert.notStrictEqual(wing(1), wing(2));
+  }
+  for (const pose of ['blocked', 'alert']) {
+    const svg = w.figureOfficeSVG(pose, 2, ctx({ full: true }));
+    assert.ok(group(svg, '<g class="dizzy-eyes">') && !/dizzy-birds/.test(svg), pose);
+  }
+  for (const pose of ['idle', 'unknown', 'done', 'away', 'empty']) assert.doesNotMatch(w.figureOfficeSVG(pose, 2, ctx({ full: true })), /dizzy/, pose);
+});
+
+test('dizzy eyes replace the usual ones, inside the face', () => {
+  const w = load();
+  for (let c = 0; c < w.CHARACTERS.length; c++) {
+    const svg = w.figureOfficeSVG('working', c, ctx({ full: true }));
+    const head = group(svg, '<g class="head">');
+    const still = pixels(head.replace(group(head, '<g class="dizzy-eyes">'), ''));
+    const eyes = pixels(group(head, '<g class="dizzy-eyes">'));
+    const plain = pixels(group(w.figureOfficeSVG('working', c, {}), '<g class="head">'));
+    // the usual eyes are 1x2 at x 19 and 24, y 22-23 (seated at x 16, y 17)
+    const at = (list, x, y) => list.filter((p) => p.x === x && p.y === y).pop()?.fill;
+    if (at(plain, 19, 22) === INKC) assert.notStrictEqual(at(still, 19, 22), INKC, `${w.CHARACTER_NAMES[c]}: no usual eye under the spiral`);
+    assert.ok(eyes.every((p) => p.x >= 18 && p.x <= 26 && p.y >= 21 && p.y <= 23), `${w.CHARACTER_NAMES[c]} eyes on the face`);
+  }
+});
+
+test('dizzy eyes draw over what a Move HQ location gives everyone to wear', () => {
+  const w = load();
+  for (const [id, wear] of wears().slice(1)) {
+    const head = group(w.figureOfficeSVG('working', 0, { wear, ...ctx({ full: true }) }), '<g class="head">');
+    assert.ok(head.indexOf(wear(16, 17)) >= 0 && head.indexOf(wear(16, 17)) < head.indexOf('<g class="dizzy-eyes">'), id);
+  }
+});
+
+test('the chicks and stars circle clear of the head, hair, hats, code, lamp, flag, handset, call bubble and role sign, for every character in every location', () => {
+  const w = load();
+  const key = (p) => `${p.x},${p.y}`;
+  for (const [id, wear] of wears()) for (const opts of [{ tag: '#ff7ab6' }, { boss: true }, { phone: true }]) {
+    for (let c = 0; c < w.CHARACTERS.length; c++) {
+      const svg = w.figureOfficeSVG('working', c, { ...opts, wear, ...ctx({ full: true }) });
+      const birds = group(svg, '<g class="dizzy-birds">');
+      const rest = svg.replace(birds, '');
+      const taken = new Set();
+      // office.css sways the head a column, dips the body a row and lifts the code up to 9 rows; keep a pixel clear of it all
+      const person = group(rest, '<g class="person');
+      for (const p of pixels(person)) for (const dx of [-2, -1, 0, 1, 2]) for (const dy of [-1, 0, 1, 2]) taken.add(key({ x: p.x + dx, y: p.y + dy }));
+      const codeStart = rest.indexOf('<g class="code-line');
+      for (const p of pixels(codeStart < 0 ? '' : rest.slice(codeStart))) for (let dy = -1; dy <= 10; dy++) for (const dx of [-1, 0, 1]) taken.add(key({ x: p.x + dx, y: p.y - dy }));
+      for (const p of pixels(rest.replace(person, ''))) for (const dx of [-1, 0, 1]) for (const dy of [-1, 0, 1]) taken.add(key({ x: p.x + dx, y: p.y + dy }));
+      const px = pixels(birds);
+      assert.deepStrictEqual(px.filter((p) => taken.has(key(p))), [], `${id} ${JSON.stringify(opts)} ${w.CHARACTER_NAMES[c]}`);
+      assert.ok(px.every((p) => p.y >= 0 && !(p.x <= 14 && p.y >= 12 && p.y <= 17)), 'inside the picture and clear of the role sign');
+    }
+  }
+});
+
+test('reduced motion stops the eyes turning and the chicks and stars circling, and shows them still', () => {
+  const css = fs.readFileSync(path.join(__dirname, '../renderer/office.css'), 'utf8');
+  const reduced = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'));
+  assert.match(reduced.slice(0, reduced.indexOf('\n}')), /:is\(\.dizzy-eyes \.spin, \.dizzy-birds \.orbit\) \{ animation: none; \}/);
+  assert.doesNotMatch(css, /sweat|puff/);
 });

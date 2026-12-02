@@ -265,8 +265,9 @@ function setFrontmatter(raw, key, value) {
 class OrchestratorStore {
   // client: HerdrClient (null in fixture mode). onChange(): called when a
   // board or orchestrator.json changes so the renderer can be refreshed.
-  constructor({ dir, client, onChange, briefTemplate, skillTemplate, qaTemplate, opsTemplate, slackTemplate, claudeConfig, claudeProjects, piTrust, piSessions, timeZone }) {
+  constructor({ dir, client, onChange, briefTemplate, skillTemplate, qaTemplate, opsTemplate, slackTemplate, claudeConfig, claudeProjects, piTrust, piSessions, timeZone, claudeSettings }) {
     this.dir = dir;
+    this.claudeSettings = claudeSettings || null;
     this.timeZone = timeZone;
     this.client = client;
     this.claudeConfig = claudeConfig || claudeConfigPath();
@@ -585,7 +586,11 @@ class OrchestratorStore {
     return template
       .replace(/\{\{agent_kind\}\}/g, kind)
       .replace(/\{\{timezone\}\}/g, this.timeZone || localTimeZone())
-      .replace(/\{\{agent_args\}\}/g, () => kind === 'codex' && json.root ? ` -- --sandbox workspace-write --add-dir ${shellQuote(json.root)}` : '')
+      .replace(/\{\{agent_args\}\}/g, () => {
+        if (kind === 'codex') return json.root ? ` -- --sandbox workspace-write --add-dir ${shellQuote(json.root)}` : '';
+        const args = this.agentArgs(kind);
+        return args.length ? ` -- ${args.map((x) => (/^[\w@%+=:,./-]+$/.test(x) ? x : shellQuote(x))).join(' ')}` : '';
+      })
       .replace(/\{\{agent_label\}\}/g, AGENT_LABELS[kind])
       .replace(/\{\{context_file\}\}/g, contextFile(kind))
       .replace(/\{\{name\}\}/g, json.name)
@@ -604,6 +609,12 @@ class OrchestratorStore {
       .replace(/\{\{people_path\}\}/g, path.join(this.folder(json.slug), 'PEOPLE.md'))
       .replace(/\{\{inbox\}\}/g, path.join(this.folder(json.slug), 'inbox'))
       .replace(/\{\{board_path\}\}/g, path.join(this.folder(json.slug), 'BOARD.md'));
+  }
+
+  // Extra arguments for every agent of this kind the office starts: Claude gets
+  // the context status line and compaction hook (context.js).
+  agentArgs(kind) {
+    return kind === 'claude' && this.claudeSettings ? ['--settings', this.claudeSettings] : [];
   }
 
   qaBrief(json) { return this.fill(this.qaTemplate, json); }
@@ -877,11 +888,11 @@ ${text}
   // Starts the boss in its pane, retrying while the new shell settles.
   // Sets json.boss.status to 'started', or records boss.error.
   async startBoss(json, args = []) {
-    // Keep resume's subcommand/ID first and the root as one argv element.
+    // Codex's resume is a subcommand, so it stays first; Claude takes options in any order. The root stays one argv element.
     // The boss's cwd is its data folder, not the repository root it manages.
     // --add-dir is rejected under read-only permissions, including Codex's
     // default in an untrusted data folder. Select the required sandbox explicitly.
-    const launchArgs = agentKind(json) === 'codex' && json.root ? [...args, '--sandbox', 'workspace-write', '--add-dir', json.root] : args;
+    const launchArgs = agentKind(json) === 'codex' && json.root ? [...args, '--sandbox', 'workspace-write', '--add-dir', json.root] : [...this.agentArgs(agentKind(json)), ...args];
     let bossErr = null;
     for (let attempt = 1; attempt <= 3 && json.boss.status !== 'started'; attempt++) {
       try {
@@ -1090,4 +1101,4 @@ ${text}
   }
 }
 
-module.exports = { OrchestratorStore, parseBoard, peopleMarkdown, readInbox, setFrontmatter, slugify, workerName, qaAgent, opsAgent, trustFolder, localTimeZone, claudeConfigPath, hasConversation, trustPiFolder, hasPiConversation, piSessionDir, agentKind, contextFile, AGENT_KINDS, COLORS };
+module.exports = { OrchestratorStore, parseBoard, peopleMarkdown, readInbox, setFrontmatter, slugify, workerName, qaAgent, opsAgent, trustFolder, localTimeZone, claudeConfigPath, hasConversation, trustPiFolder, hasPiConversation, piSessionDir, agentKind, contextFile, shellQuote, AGENT_KINDS, COLORS };

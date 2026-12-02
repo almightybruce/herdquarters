@@ -35,6 +35,18 @@ const entry = (path, branch, linked, open) => ({
   label: path.split('/').pop(), open_workspace_id: open,
 });
 
+// How full each agent's context window is (context.js): every paper pile shows
+// on some desk. The office builder fills up and compacts 4 s into every 20 s,
+// so the sweep plays whenever someone looks.
+const ctx = (pct, compactedAt = null) => ({ context: { pct, windowSize: 1_000_000, compactedAt } });
+const CYCLE_MS = 20_000;
+const STARTED = Date.now();
+function compacting(now) {
+  const n = Math.floor((now - STARTED) / CYCLE_MS);
+  const at = STARTED + n * CYCLE_MS + 4000;
+  return now < at ? ctx(76, n ? at - CYCLE_MS : null) : ctx(9, at);
+}
+
 // The "Dark mode" orchestrator (fixture/orchestrators) works on this branch.
 const ORCH_BRANCH = 'mia/dark-mode';
 
@@ -87,22 +99,23 @@ exports.worktrees = function worktrees() {
   };
 };
 
-exports.snapshot = function snapshot() {
+exports.snapshot = function snapshot(now = Date.now()) {
   // One of each state: working, blocked (needs you), done, idle, plus a
   // second working agent so the focused one is not the only one typing.
   const agents = [
-    agent('wR:p1', 'wR', P.infraMain, 'working', 'Terraform plan for cluster upgrade', 955),
+    { ...agent('wR:p1', 'wR', P.infraMain, 'working', 'Terraform plan for cluster upgrade', 955), ...ctx(12) },
     // web and the api worktree are the
     // "dark-mode" orchestrator's workers (fixture/orchestrators).
-    agent('wF:p2', 'wF', P.webMain, 'idle', 'Dark palette and the toggle', 1025),
-    agent('wZ:p1', 'wZ', P.apiDark, 'working', 'Dark theme tokens behind a feature flag', 1005),
-    agent('wY:p1', 'wY', P.apiDarkB, 'working', 'Dark theme, variant b: CSS variables', 1006),
-    agent('wB:p1', 'wB', P.boss, 'working', 'Dark mode boss', 1040),
+    { ...agent('wF:p2', 'wF', P.webMain, 'idle', 'Dark palette and the toggle', 1025), ...ctx(38) },
+    { ...agent('wZ:p1', 'wZ', P.apiDark, 'working', 'Dark theme tokens behind a feature flag', 1005), ...ctx(57) },
+    { ...agent('wY:p1', 'wY', P.apiDarkB, 'working', 'Dark theme, variant b: CSS variables', 1006), ...ctx(81) },
+    { ...agent('wB:p1', 'wB', P.boss, 'working', 'Dark mode boss', 1040), ...ctx(72) },
     // The boss's ops agent, watching a deploy; the fixture has an open alert for it.
-    { ...agent('wB:p2', 'wB', `${P.boss}/ops`, 'working', 'Watching web deploy', 1041), name: 'dark-mode-ops' },
+    { ...agent('wB:p2', 'wB', `${P.boss}/ops`, 'working', 'Watching web deploy', 1041), name: 'dark-mode-ops', ...ctx(68) },
     // Its Slack watcher, between checks; the fixture has two messages waiting on the user.
-    { ...agent('wB:p3', 'wB', `${P.boss}/slack`, 'idle', 'Slack watcher', 1042), name: 'dark-mode-slack' },
-    { ...agent('wP:p1', 'wP', P.officeSprites, 'working', '20 different characters agent office', 1031), label: 'Office builder' },
+    { ...agent('wB:p3', 'wB', `${P.boss}/slack`, 'idle', 'Slack watcher', 1042), name: 'dark-mode-slack', ...ctx(52) },
+    { ...agent('wP:p1', 'wP', P.officeSprites, 'working', '20 different characters agent office', 1031), label: 'Office builder', ...compacting(now) },
+    // No context data: no pile.
     agent('w11:p1', 'w11', P.officeTest, 'idle', 'Claude Code', 1026),
     // A pi agent next to it, so the office shows a non-Claude kind.
     { ...agent('w11:p2', 'w11', P.officeTest, 'idle', 'π - office-test', 1027), agent: 'pi' },

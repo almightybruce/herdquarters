@@ -162,6 +162,7 @@ function buildModel(snapshot) {
         autoTitle: agent?.terminal_title_stripped || agent?.name || (agent ? agent.agent : 'shell'),
         title: pane.label || agent?.terminal_title_stripped || agent?.name || (agent ? agent.agent : 'shell'),
         agentKind: agent?.agent || null,
+        context: agent?.context || null,
         agentName: agent?.name || null,
         kind: agent ? 'agent' : 'shell',
         cwd: pane.foreground_cwd || pane.cwd || '',
@@ -323,10 +324,21 @@ function currentLayout() { return 'office'; }
 // The Move HQ location the office is in (location-art.js); 'office' is today's look.
 const currentLocation = () => window.officeLocationArt?.current() || 'office';
 // hangUp: the desk was on a call (working) until now, so the idle scene opens with the hang-up.
-function deskSVG(desk, { hangUp = false, ring = false } = {}) {
+// ctx: how full the agent's context window is, as the settings show it (see deskCtx).
+function deskSVG(desk, { hangUp = false, ring = false, ctx = null } = {}) {
   const phone = desk.role === 'slack';
-  const opts = { boss: desk.role === 'boss', tag: desk.role === 'worker' || desk.role === 'qa' || desk.role === 'ops' || phone ? desk.orch?.color : null, phone, ring, hangUp, wear: window.officeLocationArt?.wear() };
+  const opts = { boss: desk.role === 'boss', tag: desk.role === 'worker' || desk.role === 'qa' || desk.role === 'ops' || phone ? desk.orch?.color : null, phone, ring, hangUp, ctx, wear: window.officeLocationArt?.wear() };
   return currentLayout() === 'office' ? figureOfficeSVG(desk.pose, desk.character ?? 0, opts) : figureSVG(desk.pose, desk.character ?? 0, opts);
+}
+// What figure-office.js draws for a desk's context (Settings > Appearance >
+// Show context on desks), with the pile and charge from before a compaction when one just landed.
+function deskCtx(cx, prefs) {
+  const V = window.officeView;
+  if (cx.level === null || prefs.contextOnDesks === false) return null;
+  return {
+    pile: V.pileState(cx.level), from: cx.from ? V.pileState(cx.from.level) : null, full: V.wantsCompact(cx.level),
+    battery: V.batteryCharge(cx.pct ?? 0), batteryFrom: cx.from ? V.batteryCharge(cx.from.pct) : null,
+  };
 }
 let lastFloors = null;
 window.officeRerender = () => applyView();
@@ -346,6 +358,7 @@ window.officeActions = {
 function renderBuilding(floors) {
   lastFloors = floors;
   const layout = currentLayout();
+  const ctxPrefs = window.officeSettings?.get() || {};
   const place = currentLocation();
   // Newest floor on top, like a building being built upwards.
   const ordered = [...floors].reverse();
@@ -435,16 +448,21 @@ function renderBuilding(floors) {
         const ring = window.officeView.deskRings(desk);
         const $desk = upsert($desks, desk.id, 'div', `desk pose-${desk.pose} ${desk.seat ? `seat seat-${desk.role}` : ''} ${desk.focused ? 'focused' : ''} ${window.officeTerminal?.isOpenFor(desk.id) ? 'open' : ''} ${ring ? 'ringing' : ''}`);
         const roleKey = `${desk.role || ''}:${desk.orch?.color || ''}`;
-        if ($desk.dataset.pose !== desk.pose || $desk.dataset.character !== String(desk.character) || $desk.dataset.layout !== `${layout}:${place}` || $desk.dataset.role !== roleKey || $desk.dataset.ring !== String(ring)) {
+        const cx = window.officeView.deskContext($desk._ctx, desk.context);
+        $desk._ctx = cx.state;
+        const ctx = deskCtx(cx, ctxPrefs);
+        const ctxKey = ctx ? `${ctx.pile}:${ctx.battery.segments}.${ctx.battery.level}` : '';
+        if ($desk.dataset.pose !== desk.pose || $desk.dataset.character !== String(desk.character) || $desk.dataset.layout !== `${layout}:${place}` || $desk.dataset.role !== roleKey || $desk.dataset.ring !== String(ring) || $desk.dataset.ctx !== ctxKey || ctx?.from || ctx?.batteryFrom) {
           const hangUp = desk.role === 'slack' && $desk.dataset.pose === 'working' && desk.pose !== 'working';
           $desk.dataset.pose = desk.pose;
+          $desk.dataset.ctx = ctxKey;
           $desk.dataset.ring = String(ring);
           $desk.dataset.character = String(desk.character);
           $desk.dataset.layout = `${layout}:${place}`;
           $desk.dataset.role = roleKey;
           const sign = window.officeView.seatSign(desk);
           $desk.innerHTML = (sign ? `<span class="seat-sign">${escapeHtml(sign)}</span>` : '') + (desk.seat ? '' : `<div class="desk-actions">${desk.kind === 'shell' ? '<button class="icon-btn desk-hire" title="Start an agent (Claude, Pi or Codex) at this desk">✦</button>' : ''}<button class="icon-btn danger desk-close" title="Close this terminal">✕</button></div>`)
-            + `${deskSVG(desk, { hangUp, ring })}<div class="nameplate"><i class="chip"></i><span class="nameplate-text"></span></div>`;
+            + `${deskSVG(desk, { hangUp, ring, ctx })}<div class="nameplate"><i class="chip"></i><span class="nameplate-text"></span></div>`;
         }
         $desk.querySelector('.nameplate-text').textContent = desk.seat ? `${desk.title} · free desk` : desk.pose === 'empty' ? (desk.label || 'terminal') : desk.pose === 'away' ? `at the boss · ${desk.title}` : desk.title;
         if (desk.orch) $desk.style.setProperty('--orch', desk.orch.color); else $desk.style.removeProperty('--orch');
@@ -990,6 +1008,7 @@ async function showTooltipFor($desk, ev) {
   const state = { working: 'working', blocked: 'needs you', done: 'done', idle: 'idle', unknown: 'unknown' }[d.pose] || d.pose;
   $tooltip.innerHTML = `<div class="tt-head"><i class="chip ${d.pose}"></i><div class="tt-title">${escapeHtml(d.title)}${d.label && d.autoTitle !== d.label ? ` <span class="tt-auto">· ${escapeHtml(d.autoTitle)}</span>` : ''}</div></div>
     <div class="tt-meta">${escapeHtml(state)} · ${escapeHtml(d.floor)} · ${escapeHtml(d.room)}</div>
+    ${window.officeSettings?.get().contextOnDesks !== false && window.officeView.energyText(d.context) ? `<div class="tt-meta">${window.officeView.energyText(d.context)}</div>` : ''}
     <div class="tt-activity" hidden></div>
     <div class="tt-screen">…</div>`;
   $tooltip.hidden = false;
@@ -1077,7 +1096,16 @@ function runDevTriggers() {
 
 // ---- data in ----
 
-window.office.onSnapshot(({ ok, snapshot, worktrees, error, orchestrators, archived, herdr }) => {
+function rebuildDesks(snapshot) {
+  const floors = annotateOrchestrators(buildModel(snapshot));
+  lastModelFloors = floors;
+  lastDesks = floors.flatMap((f) => f.rooms.flatMap((r) => r.desks.filter((d) => !d.seat)));
+  applyView();
+}
+
+window.office.onSnapshot(({ ok, snapshot, worktrees, error, orchestrators, archived, herdr, contextOnly }) => {
+  // A status line wrote (main.js resendContext): new context readings on the same desks, nothing else changed.
+  if (contextOnly) { if (snapshot && lastModelFloors) rebuildDesks(snapshot); return; }
   if (worktrees) lastWorktrees = worktrees;
   if (ok) {
     $conn.textContent = `herdr ${snapshot.version ?? ''} · live`;
@@ -1097,10 +1125,7 @@ window.office.onSnapshot(({ ok, snapshot, worktrees, error, orchestrators, archi
   $building.querySelector(':scope > .empty-building')?.remove();
   if (orchestrators) { lastOrchestrators = orchestrators; window.officeAlerts?.render(lastOrchestrators); window.officeSlack?.update(lastOrchestrators); }
   if (archived?.length) showNotice(window.officeView.archivedNotice(archived), { label: 'Restore…', run: () => window.officeTabs?.archivedDialog() });
-  const floors = annotateOrchestrators(buildModel(snapshot));
-  lastModelFloors = floors;
-  lastDesks = floors.flatMap((f) => f.rooms.flatMap((r) => r.desks.filter((d) => !d.seat)));
-  applyView();
+  rebuildDesks(snapshot);
   refreshPinnedBoard(); // its Workers and Waiting sections come from lastDesks
   window.officeTerminal.update(lastDesks);
   window.officeAssistant?.officeChanged(lastDesks, lastOrchestrators);

@@ -98,7 +98,7 @@ async function runSlack({ store, client, snapshot, now = Date.now() }) {
         const tab = await client.request('tab.create', { workspace_id: o.boss.workspace_id, cwd: folder, label: 'slack', focus: false });
         const pane = tab.root_pane?.pane_id || tab.pane?.pane_id;
         if (!pane) throw new Error('tab.create returned no pane');
-        await store.startAgent(pane, slackAgent(o.slug));
+        await store.startAgent(pane, slackAgent(o.slug), store.agentArgs('claude'));
       } else if (action === 'clear') {
         // Typed, not pasted: a pasted "/clear" would be sent to Claude as text.
         await client.request('pane.send_text', { pane_id: agent.pane_id, text: '/clear' });

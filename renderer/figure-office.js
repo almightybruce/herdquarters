@@ -96,11 +96,12 @@
 
   // Eyes, blush, mouth and accessories. closed: content, eyes shut (idle).
   // worn: a Move HQ location gives everyone something to wear, which takes
-  // the place of the character's own headphones.
-  function face(g, ch, x, y, closed, worn) {
+  // the place of the character's own headphones. dizzy: no eyes here, head()
+  // draws spinning ones over everything else.
+  function face(g, ch, x, y, closed, worn, dizzy) {
     const ex = ch.extras || [];
     if (closed) { g.p(x + 2, y + 6, 2, 1, INK); g.p(x + 8, y + 6, 2, 1, INK); }
-    else { g.p(x + 3, y + 5, 1, 2, INK); g.p(x + 8, y + 5, 1, 2, INK); }
+    else if (!dizzy) { g.p(x + 3, y + 5, 1, 2, INK); g.p(x + 8, y + 5, 1, 2, INK); }
     const glasses = ex.includes('glasses');
     g.set(x + (glasses ? 1 : 2), y + 7, BLUSH); g.set(x + (glasses ? 10 : 9), y + 7, BLUSH);
     g.p(x + 5, y + 7, 2, 1, MOUTH);
@@ -142,13 +143,26 @@
     g.p(x + 2, y + 19, 3, 1, INK); g.p(x + 7, y + 19, 3, 1, INK);
   }
 
+  // Too much work (opts.ctx.full, 65% and up): spiral eyes. A 3x3 spiral
+  // is too small to draw, so each eye is a ring with a two-pixel gap that
+  // turns a quarter at a time (office.css), which reads as spinning.
+  const RING = [[0, 0], [1, 0], [2, 0], [2, 1], [2, 2], [1, 2], [0, 2], [0, 1]];
+  function dizzyEyes(x, y) {
+    const turns = [0, 1, 2, 3].map((f) => {
+      const g = new Grid();
+      for (const ex of [x + 2, x + 7]) RING.forEach(([dx, dy], i) => { if (i !== 2 * f && i !== 2 * f + 1) g.set(ex + dx, y + 4 + dy, INK); });
+      return `<g class="spin s${f + 1}"${f ? ' visibility="hidden"' : ''}>${g.svg()}</g>`;
+    });
+    return `<g class="dizzy-eyes">${turns.join('')}</g>`;
+  }
+
   // wear: what everyone wears in a Move HQ location, (x, y) => SVG over the head.
-  function head(ch, x, y, closed, wear) {
+  function head(ch, x, y, closed, wear, dizzy = false) {
     const g = new Grid();
     g.rr(x + 1, y, 10, 9, ch.skin);
     hairFront(g, ch, x, y);
-    face(g, ch, x, y, closed, !!wear);
-    return `<g class="head">${g.svg()}${wear ? wear(x, y) : ''}</g>`;
+    face(g, ch, x, y, closed, !!wear, dizzy);
+    return `<g class="head">${g.svg()}${wear ? wear(x, y) : ''}${dizzy ? dizzyEyes(x, y) : ''}</g>`;
   }
 
   const armColor = (ch) => shade(ch.top.color, 0.86);
@@ -170,7 +184,7 @@
   const frames = (grids) => grids.map((g, i) => `<g class="frame f${i + 1}"${i ? ' visibility="hidden"' : ''}>${g.svg()}</g>`).join('');
 
   // A standing person. hand: 'down' | 'raise' | 'wave'.
-  function standing(ch, x, y, hand, bubbleSVG = '', wear = null) {
+  function standing(ch, x, y, hand, bubbleSVG = '', wear = null, dizzy = false) {
     const b = new Grid(); hairBack(b, ch, x, y); legs(b, ch, x, y); torso(b, ch, x, y);
     const arm = armColor(ch), skin = ch.skin;
     const l = new Grid(); l.p(x + 1, y + 10, 1, 5, arm); l.set(x + 1, y + 15, skin);
@@ -188,7 +202,7 @@
     const armR = `<g class="arm arm-r ${hand === 'wave' ? 'wave' : hand === 'raise' ? 'raise' : ''}">${r.svg()}${moves}</g>`;
     // A raised arm passes in front of hair, hats and earrings; a lowered one tucks behind them.
     return `${bubbleSVG}${b.svg()}<g class="arm arm-l">${l.svg()}</g>`
-      + (hand === 'raise' || hand === 'wave' ? head(ch, x, y, false, wear) + armR : armR + head(ch, x, y, false, wear));
+      + (hand === 'raise' || hand === 'wave' ? head(ch, x, y, false, wear, dizzy) + armR : armR + head(ch, x, y, false, wear, dizzy));
   }
 
   // A little sign over someone's head: ? (needs you), ! (alert), ✓ (done),
@@ -240,6 +254,76 @@
   ];
   const own = (list, character) => list[((character % list.length) + list.length) % list.length];
 
+  // ---- how full the agent's context window is (view.js deskContext) ----
+  // opts.ctx: { pile, from, full, battery, batteryFrom }. pile and from are
+  // PILES names; from is the pile before a compaction, swept away once.
+  // full (65% and up) puts up the note and makes the agent dizzy.
+  const paint = (g, rows, x, y, pal) => rows.forEach((row, j) => { for (let i = 0; i < row.length; i++) if (pal[row[i]]) g.set(x + i, y + j, pal[row[i]]); });
+  // The new state shows once the change has played (office.css); reduced motion shows it straight away.
+  function changing(current, frames) {
+    return `<g class="ctx-after">${current}</g><g class="ctx-change">${frames.map((f, i) => `<g class="cf cf${i + 1}"${i ? ' visibility="hidden"' : ''}>${f}</g>`).join('')}</g>`;
+  }
+
+  // Paper piling up right of the laptop, bottom row on the desktop. P is a
+  // sheet, T its writing, L an edge seen side-on. A full pile spills over the
+  // edge and onto the floor.
+  const PAPER = { P: '#fffdf5', T: '#9aa3bd', L: '#c9cfdc' };
+  const PILES = {
+    small: ['.PPPPP.', '.PTTPP.', '.LLLLL.', 'PPPPPP.', 'LLLLLL.'],
+    tall: ['..PPPPP', '..PTTPP', '..LLLLL', '.PPPPP.', '.LLLLL.', '..PPPPP', '..LLLLL', 'PPPPPP.', 'LLLLLL.'],
+    spill: ['..PPPPP.', '..PTTPP.', '..LLLLL.', '.PPPPP..', '.LLLLL..', '..PPPPPP', '..LLLLLL', '.PPPPPP.', '.LLLLLL.', 'PPPPPPP.', 'LLLLLLL.'],
+  };
+  const LOOSE = [[['PPP..', '.PPPP'], 35, 33], [['.PPPP', 'PPTPL'], 38, 48]];
+  const PILE_X = 27, PILE_BOTTOM = 32;
+  function pile(state) {
+    const rows = PILES[state], g = new Grid();
+    if (!rows) return '';
+    paint(g, rows, PILE_X, PILE_BOTTOM - rows.length + 1, PAPER);
+    if (state === 'spill') for (const [sheet, x, y] of LOOSE) paint(g, sheet, x, y, PAPER);
+    return g.svg();
+  }
+  // After a compaction the old pile slides off the desk into a bin beside it;
+  // office.css plays it once, then hides the bin.
+  const BIN = ['KKKKKK', '.MmMm.', '.MmMm.', '.MmMm.', '.MmMm.', '.MmMm.', '.KKKK.'];
+  const BIN_PAL = { K: '#5a5d6e', M: '#9aa3bd', m: '#7d84a3' };
+  function sweep(state) {
+    const rows = PILES[state];
+    if (!rows) return '';
+    const papers = new Grid(); paint(papers, rows, PILE_X, PILE_BOTTOM - rows.length + 1, PAPER);
+    const bin = new Grid(); paint(bin, BIN, 38, 43, BIN_PAL);
+    return `<g class="pile-sweep"><g class="swept">${papers.svg()}</g>${bin.svg()}</g>`;
+  }
+
+  // A sticky note on the front of the desk, under the nameplate: everything
+  // on the desktop (pile, flag, lamp, phone) keeps its place.
+  function compactNote() {
+    const g = new Grid();
+    g.p(11, 44, 22, 7, '#ffe27a'); g.p(11, 44, 22, 1, '#f2c531'); g.p(12, 51, 21, 1, 'rgba(43,45,66,.25)');
+    // textLength keeps the word inside the note whatever font the system picks.
+    return `<g class="compact-note">${g.svg()}<text x="22" y="49.6" text-anchor="middle" textLength="18" lengthAdjust="spacingAndGlyphs" font-family="${FONT}" font-size="4" font-weight="800" fill="${INK}">compact?</text></g>`;
+  }
+
+  // The agent's energy: a battery left of the desk, full for an empty context
+  // window. Segments take the theme's colours through office.css.
+  const BAT_FILL = ['#38c172', '#f2c531', '#f0862e', '#e4573d'];
+  function battery(b) {
+    const g = new Grid();
+    g.p(1, 36, 3, 1, '#5a5d6e'); g.rect(0, 37, 5, 10, '#5a5d6e'); g.rect(1, 38, 3, 8, '#e3e7ef');
+    let segs = '';
+    for (let k = 0; k < b.segments; k++) segs += `<rect class="bat-seg bat-l${b.level}" x="1" y="${44 - 2 * k}" width="3" height="2" fill="${BAT_FILL[b.level]}"/>`;
+    return g.svg() + segs;
+  }
+  // Four frames from the charge before the compaction to the charge now.
+  const between = (from, to) => [0, 1, 2, 3].map((i) => Math.round(from + (to - from) * i / 3));
+  function energy(ctx) {
+    if (!ctx?.battery) return '';
+    const now = battery(ctx.battery);
+    if (!ctx.batteryFrom) return `<g class="ctx-bar">${now}</g>`;
+    const segs = between(ctx.batteryFrom.segments, ctx.battery.segments);
+    const levels = between(ctx.batteryFrom.level, ctx.battery.level);
+    return `<g class="ctx-bar">${changing(now, segs.map((n, i) => battery({ segments: n, level: levels[i] })))}</g>`;
+  }
+
   // What sits on the desktop: mug, the person's own item, laptop, status
   // light, the orchestrator's flag, the boss's lamp. lid: 'open' (facing us)
   // | 'none'. opts.character: whose desk, for the mug and the item (none on
@@ -261,7 +345,7 @@
       g.rr(18, 27, 8, 6, pose === 'empty' ? '#c9cfdc' : '#d5dbe8'); g.p(21, 29, 2, 2, WHITE);
       if (pose === 'working' && !opts.phone) glow = '<rect class="glow" x="19" y="27" width="6" height="1" fill="#9fd3ff"/>';
     }
-    return g.svg() + glow + (pose === 'idle' && !opts.phone ? steam() : '') + (opts.phone ? phone(opts) : '');
+    return pile(opts.ctx?.pile) + g.svg() + glow + (pose === 'idle' && !opts.phone ? steam() : '') + (opts.phone ? phone(opts) : '');
   }
 
   // ---- the Slack watcher's red rotary phone, where the mug and item would be ----
@@ -307,20 +391,20 @@
     const g = new Grid(); g.p(x + 10, y + 10, 1, 3, armColor(ch)); g.p(x + 9, y + 13, 2, 2, ch.skin);
     return g.svg();
   }
-  function uprightBody(ch, x, y, wear) {
+  function uprightBody(ch, x, y, wear, dizzy = false) {
     const b = new Grid(); hairBack(b, ch, x, y); torso(b, ch, x, y);
-    return b.svg() + head(ch, x, y, false, wear);
+    return b.svg() + head(ch, x, y, false, wear, dizzy);
   }
 
   // On a call: the pick-up plays once (f1 reach, f2 lift), then the handset
   // stays at the ear, the mouth moves and the bubble's dots fill in.
-  function onCall(ch, name, opts) {
+  function onCall(ch, name, opts, dizzy = false) {
     const x = 16, y = 17;
     const mouth = new Grid(); mouth.p(x + 5, y + 7, 2, 2, '#7a2f3f');
     const bubble = new Grid(); bubble.box(29, 11, 9, 5, WHITE, '#9aa3bd'); bubble.set(31, 13, '#5a5d6e');
     const dot = (i) => `<g class="dot d${i}"><rect x="${29 + i * 2}" y="13" width="1" height="1" fill="#5a5d6e"/></g>`;
     return chair(false)
-      + `<g class="person pose-call on-call">${uprightBody(ch, x, y, opts.wear)}<g class="talk" visibility="hidden">${mouth.svg()}</g></g>`
+      + `<g class="person pose-call on-call">${uprightBody(ch, x, y, opts.wear, dizzy)}<g class="talk" visibility="hidden">${mouth.svg()}</g></g>`
       + deskFront('working', name, opts) + deskTop('working', { ...opts, offHook: true }, 'open') + restingHand(ch, x, y)
       + `<g class="pick-up"><g class="frame f1" visibility="hidden">${phoneArm(ch, 'reach')}</g><g class="frame f2" visibility="hidden">${phoneArm(ch, 'lift')}</g>`
       + `<g class="frame at-ear">${phoneArm(ch, 'ear')}<g class="call-bubble">${bubble.svg()}${dot(2)}${dot(3)}</g></g></g>`;
@@ -343,11 +427,11 @@
   // Someone sitting behind the desk, x = 16. Working types (the hands go up
   // and down), unknown rests its hands, idle leans back with its hands behind
   // its head and its eyes shut.
-  function seated(pose, ch, wear) {
+  function seated(pose, ch, wear, dizzy = false) {
     const x = 16, idle = pose === 'idle', y = idle ? 18 : 17;
     const b = new Grid(); hairBack(b, ch, x, y); torso(b, ch, x, y);
     const arm = armColor(ch);
-    const person = `<g class="person pose-${pose}">${b.svg()}${head(ch, x, y, idle, wear)}`;
+    const person = `<g class="person pose-${pose}">${b.svg()}${head(ch, x, y, idle, wear, dizzy && !idle)}`;
     if (idle) {
       const l = new Grid(); l.p(x, y + 3, 1, 8, arm); l.p(x - 1, y + 2, 2, 2, arm);
       const r = new Grid(); r.p(x + 11, y + 3, 1, 8, arm); r.p(x + 11, y + 2, 2, 2, arm);
@@ -375,8 +459,40 @@
     return CODE_LINES.map((runs, i) => `<g class="code-line l${i + 1}">${runs.map(([dx, w, c]) => `<rect x="${CODE_X + dx}" y="21" width="${w}" height="1" fill="${c}"/>`).join('')}</g>`).join('');
   }
 
+  // Circling a dizzy working agent's head: two chicks and two stars taking
+  // turns on a flat ellipse above the hair, eight steps a turn (office.css).
+  // The chicks flap as they go and face the way they fly. Yellow and tiny, so
+  // they don't read as PiPi. On a call the orbit is narrower, clear of the
+  // call bubble. A tall hat (the Haunted mansion's) lifts the orbit clear of it.
+  const CHICK = { b: '#ffd23f', w: '#e8a317', e: INK, o: '#ff8c2e' };
+  const WINGS_UP = ['.w..', 'wbeo', '.bb.'];
+  const WINGS_DOWN = ['....', 'wbeo', 'wbb.'];
+  const STAR = ['.y.', 'ywy', '.y.'];
+  const STAR_PAL = { y: '#f2a81d', w: '#fff3c4' };
+  const mirror = (rows) => rows.map((r) => [...r].reverse().join(''));
+  function dizzyBirds(x, y, narrow, wear) {
+    const hat = wear ? Math.min(...[...wear(x, y).matchAll(/ y="(-?\d+)"/g)].map((m) => +m[1])) : Infinity;
+    const cx = x + 5.5, cy = Math.min(y - 11, hat - 5), rx = narrow ? 4 : 5, ry = 2;
+    const steps = Array.from({ length: 8 }, (_, f) => {
+      const g = new Grid();
+      for (let i = 0; i < 4; i++) {
+        const a = (f / 8 + i / 4) * 2 * Math.PI;
+        let rows = STAR, pal = STAR_PAL;
+        if (i % 2 === 0) {
+          rows = (f + i / 2) % 2 ? WINGS_DOWN : WINGS_UP;
+          pal = CHICK;
+          if (Math.sin(a) >= 0) rows = mirror(rows); // the near side flies left
+        }
+        const w = rows[0].length, h = rows.length;
+        paint(g, rows, Math.round(cx + rx * Math.cos(a) - w / 2), Math.round(cy + ry * Math.sin(a) - h / 2), pal);
+      }
+      return `<g class="orbit o${f + 1}"${f ? ' visibility="hidden"' : ''}>${g.svg()}</g>`;
+    });
+    return `<g class="dizzy-birds">${steps.join('')}</g>`;
+  }
+
   function scene(pose, ch, name, opts) {
-    const boss = !!opts.boss;
+    const boss = !!opts.boss, dizzy = !!opts.ctx?.full;
     if (!ch || pose === 'empty' || pose === 'away') {
       return chair(boss) + deskFront(pose, name, opts) + deskTop(pose, opts, 'open');
     }
@@ -388,13 +504,13 @@
     if (pose === 'blocked' || pose === 'alert') {
       // on their feet behind the desk, hand up; the chair pushed back
       return chair(boss, 3)
-        + `<g class="person pose-${pose}">${standing(ch, 16, 15, 'raise', bubble(pose, 32, 2), opts.wear)}</g>`
+        + `<g class="person pose-${pose}">${standing(ch, 16, 15, 'raise', bubble(pose, 32, 2), opts.wear, dizzy)}</g>`
         + deskFront(pose, name, opts) + deskTop(pose, opts, 'none');
     }
-    if (opts.phone && pose === 'working') return onCall(ch, name, opts);
+    if (opts.phone && pose === 'working') return onCall(ch, name, opts, dizzy) + (dizzy ? dizzyBirds(16, 17, true, opts.wear) : '');
     if (opts.phone && opts.hangUp && (pose === 'idle' || pose === 'unknown')) return hangUp(ch, pose, name, opts);
-    const s = seated(pose, ch, opts.wear);
-    return chair(boss) + s.person + deskFront(pose, name, opts) + deskTop(pose, opts, 'open') + s.hands + (pose === 'working' ? code() : '');
+    const working = pose === 'working', s = seated(pose, ch, opts.wear, dizzy && working);
+    return chair(boss) + s.person + deskFront(pose, name, opts) + deskTop(pose, opts, 'open') + s.hands + (working ? code() : '') + (dizzy && working ? dizzyBirds(16, 17, false, opts.wear) : '');
   }
 
   // A worker standing in the boss's room with a question bubble in the
@@ -417,7 +533,7 @@
     // A desk with someone at it (or out at the boss) has their own mug and item.
     const deskOpts = ch && pose !== 'empty' ? { ...opts, character } : opts;
     return `<svg class="figure figure-office" viewBox="0 0 ${W} ${H}" width="${W * U}" height="${H * U}" shape-rendering="crispEdges" aria-hidden="true">
-      ${scene(pose, ch, name, deskOpts)}
+      ${scene(pose, ch, name, deskOpts)}${opts.ctx?.full ? compactNote() : ''}${energy(opts.ctx)}${opts.ctx?.from ? sweep(opts.ctx.from) : ''}
     </svg>`;
   };
 })();

@@ -123,6 +123,7 @@ function fakeStore(orchs) {
     slackFolder: (slug) => `/o/${slug}/slack`,
     slackTick: (slug, fields) => { ticks.push({ slug, ...fields }); Object.assign(orchs.find((o) => o.slug === slug).slack, fields); },
     startAgent: async (pane, name) => name,
+    agentArgs: (kind) => (kind === 'claude' ? ['--settings', '/data/claude-context-settings.json'] : []),
     prepared: [],
     prepareSlack(slug) { this.prepared.push(slug); },
   };
@@ -158,11 +159,11 @@ test('runSlack() opens a tab in the boss workspace in the slack folder and start
   const o = orch({ interval: 10 });
   const store = fakeStore([o]); const client = fakeClient();
   const started = [];
-  store.startAgent = async (pane, name) => { started.push([pane, name]); return name; };
+  store.startAgent = async (pane, name, args) => { started.push([pane, name, args]); return name; };
   await runSlack({ store, client, snapshot: { agents: [] }, now });
   assert.deepStrictEqual(client.calls[0], { method: 'tab.create', params: { workspace_id: 'wB', cwd: '/o/x/slack', label: 'slack', focus: false } });
   assert.deepStrictEqual(store.prepared, ['x']); // brief, permissions and trust before Claude starts there
-  assert.deepStrictEqual(started, [['wB:p9', 'x-slack']]);
+  assert.deepStrictEqual(started, [['wB:p9', 'x-slack', ['--settings', '/data/claude-context-settings.json']]], 'the watcher gets the context status line like every Claude agent');
   assert.strictEqual(o.slack.started_at, now);
 });
 

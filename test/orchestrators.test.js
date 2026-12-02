@@ -1206,3 +1206,49 @@ test('setInstructions() rewrites the brief in the file each orchestrator\'s kind
   assert.match(fs.readFileSync(path.join(s.folder('cx'), 'AGENTS.md'), 'utf8'), /Be brief\./);
   assert.ok(!fs.existsSync(path.join(s.folder('cx'), 'CLAUDE.md')));
 });
+
+test('Claude agents the office starts get the context settings; Pi and Codex do not', async () => {
+  const settings = path.join(tmp(), "Application Support", "it's", 'claude-context-settings.json');
+  const client = fakeClient();
+  const { s } = storeWith(client, { claudeSettings: settings });
+  const json = await s.create({ name: 'Piles', root: tmp(), branch: 'x/piles' });
+  const start = client.calls.find((c) => c.method === 'agent.start').params;
+  assert.deepStrictEqual(start.args, ['--settings', settings], 'the boss gets them as one argv element');
+  const boss = fs.readFileSync(path.join(s.folder(json.slug), 'CLAUDE.md'), 'utf8');
+  const extra = ` -- --settings '${settings.replace(/'/g, `'"'"'`)}'`;
+  assert.strictEqual(boss.split(extra).length - 1, 3, 'workers, QA and ops all get them');
+  const argv = require('node:child_process').execFileSync('/bin/sh', ['-c', `set --${extra}; printf '%s\\0' "$@"`], { encoding: 'utf8' }).split('\0');
+  assert.deepStrictEqual(argv, ['--', '--settings', settings, ''], 'the path survives spaces and quotes in the brief');
+  assert.deepStrictEqual(s.agentArgs('claude'), ['--settings', settings]);
+  assert.deepStrictEqual(s.agentArgs('pi'), []);
+  assert.deepStrictEqual(s.agentArgs('codex'), []);
+
+  const codexClient = fakeClient();
+  const codex = storeWith(codexClient, { claudeSettings: settings }).s;
+  const root = tmp();
+  const cj = await codex.create({ name: 'Codex Piles', root, branch: 'x/codex-piles', agent: 'codex' });
+  assert.deepStrictEqual(codexClient.calls.find((c) => c.method === 'agent.start').params.args, ['--sandbox', 'workspace-write', '--add-dir', root]);
+  assert.ok(!fs.readFileSync(path.join(codex.folder(cj.slug), 'AGENTS.md'), 'utf8').includes('--settings'));
+
+  const piClient = fakeClient();
+  const pi = storeWith(piClient, { claudeSettings: settings }).s;
+  const pj = await pi.create({ name: 'Pi Piles', root: tmp(), branch: 'x/pi-piles', agent: 'pi' });
+  assert.strictEqual(piClient.calls.find((c) => c.method === 'agent.start').params.args, undefined);
+  assert.ok(!fs.readFileSync(path.join(pi.folder(pj.slug), 'AGENTS.md'), 'utf8').includes('--settings'));
+  s.dispose(); codex.dispose(); pi.dispose();
+});
+
+test('a restored Claude boss resumes with the context settings first', async () => {
+  const settings = '/data/claude-context-settings.json';
+  const client = fakeClient();
+  const { s, claudeProjects } = storeWith(client, { claudeSettings: settings });
+  const json = await s.create({ name: 'Piles Back', root: tmp(), branch: 'x/piles-back' });
+  const convo = path.join(claudeProjects, s.folder(json.slug).replace(/[^a-zA-Z0-9]/g, '-'));
+  fs.mkdirSync(convo, { recursive: true });
+  fs.writeFileSync(path.join(convo, 'abc.jsonl'), '');
+  await s.archive(json.slug, 'closed');
+  client.calls.length = 0;
+  await s.restore(s.listArchived()[0].id);
+  assert.deepStrictEqual(client.calls.find((c) => c.method === 'agent.start').params.args, ['--settings', settings, '--continue']);
+  s.dispose();
+});
