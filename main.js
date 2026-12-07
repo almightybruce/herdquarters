@@ -71,13 +71,13 @@ const updater = new Updater({
 // Orchestrators (boss + workers). Folders live under userData; in fixture
 // mode the prototype's fixture/orchestrators so the fixture can ship one.
 let orchestrators = null;
+const orchestratorsDir = () => (process.env.OFFICE_FIXTURE
+  ? path.join(__dirname, 'fixture', 'orchestrators')
+  : path.join(app.getPath('userData'), 'orchestrators'));
 function ensureOrchestrators() {
   if (orchestrators) return orchestrators;
-  const dir = process.env.OFFICE_FIXTURE
-    ? path.join(__dirname, 'fixture', 'orchestrators')
-    : path.join(app.getPath('userData'), 'orchestrators');
   orchestrators = new OrchestratorStore({
-    dir,
+    dir: orchestratorsDir(),
     client: process.env.OFFICE_FIXTURE ? null : client,
     briefTemplate: require('node:fs').readFileSync(path.join(__dirname, 'orchestrator-brief.md'), 'utf8'),
     skillTemplate: require('node:fs').readFileSync(path.join(__dirname, 'orchestrator-skill.md'), 'utf8'),
@@ -102,7 +102,7 @@ function ensureContextSettings() {
   contextSettings = null;
   if (process.env.OFFICE_FIXTURE || process.env.OFFICE_SCREENSHOT) return null;
   try {
-    contextSettings = writeTapSettings({ userData: app.getPath('userData') });
+    contextSettings = writeTapSettings({ userData: app.getPath('userData'), orchDir: orchestratorsDir() });
     require('node:fs').watch(contextDir(app.getPath('userData')), () => { clearTimeout(contextTimer); contextTimer = setTimeout(resendContext, 300); });
   } catch (err) { console.warn(`context: ${err.message}`); }
   return contextSettings;

@@ -1,3 +1,5 @@
 node_modules/
 .superpowers/
 /dist/
+# Written when the app runs in fixture mode
+fixture/orchestrators/*/people-history.json

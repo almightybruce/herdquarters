@@ -55,3 +55,29 @@ test('a pane gone longer than keepMs is forgotten, and bad entries are ignored',
   assert.strictEqual(book.touch([]), true);
   assert.deepStrictEqual(book.toJSON(), {});
 });
+
+// ---- PEOPLE.md rows across snapshot gaps ----
+const { createRosterHold, HOLD_MS } = require('../renderer/characters');
+const desk = (pane, name, agent) => ({ pane, slug: 'hq', row: { name, agent, role: 'worker', repo: 'web' } });
+
+test('a row stays through a short snapshot gap, then goes', () => {
+  const now = clock();
+  const hold = createRosterHold({ now });
+  const mikael = desk('w1:p1', 'Mikael', 'hq-a');
+  assert.deepStrictEqual(hold.rows([mikael]), [mikael]);
+  now.add(3000);
+  assert.deepStrictEqual(hold.rows([]), [mikael], 'one snapshot missed him');
+  now.add(3000);
+  assert.deepStrictEqual(hold.rows([mikael]), [mikael]);
+  now.add(HOLD_MS + 1);
+  assert.deepStrictEqual(hold.rows([]), [], 'gone for good');
+});
+
+test('a held row goes at once when its agent name sits at another desk', () => {
+  const now = clock();
+  const hold = createRosterHold({ now });
+  hold.rows([desk('w1:p1', 'Mikael', 'hq-a')]);
+  now.add(3000);
+  const tove = desk('w2:p1', 'Tove', 'hq-a');
+  assert.deepStrictEqual(hold.rows([tove]), [tove]);
+});

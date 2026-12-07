@@ -1144,15 +1144,16 @@ window.office.onSnapshot(({ ok, snapshot, worktrees, error, orchestrators, archi
 // Tell each boss who sits at its desks (PEOPLE.md in its folder), so the user
 // can say "ask Patrik" and the boss knows which agent that is.
 let lastPeople = '';
+const rosterHold = window.officeCharacters.createRosterHold();
 function syncPeople() {
   const names = window.CHARACTER_NAMES || [];
   if (!names.length || !lastOrchestrators.length) return;
   const people = {};
   for (const o of lastOrchestrators) people[o.slug] = [];
-  for (const d of lastDesks) {
-    if (!d.orch || d.character == null || !people[d.orch.slug]) continue;
-    people[d.orch.slug].push({ name: names[d.character % names.length], agent: d.agentName, role: d.role, repo: d.role === 'worker' ? d.floor : '' });
-  }
+  const live = lastDesks
+    .filter((d) => d.orch && d.character != null)
+    .map((d) => ({ pane: d.id, slug: d.orch.slug, row: { name: names[d.character % names.length], agent: d.agentName, role: d.role, repo: d.role === 'worker' ? d.floor : '' } }));
+  for (const { slug, row } of rosterHold.rows(live)) people[slug]?.push(row);
   const key = JSON.stringify(people);
   if (key === lastPeople) return;
   lastPeople = key;

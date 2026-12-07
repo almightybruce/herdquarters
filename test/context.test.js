@@ -163,7 +163,8 @@ test('pane ids become distinct, safe file names', () => {
 test('the settings point the status line and PostCompact hook at the tap, quoted for spaces', () => {
   const userData = path.join(tmp(), "Application Support", "o'ffice");
   const h = home({ type: 'command', command: 'mine', padding: 2 });
-  const file = ctx.writeTapSettings({ userData, electron: '/Apps/Herd quarters.app/Electron', env: { HOME: h, PATH: '' } });
+  const orchDir = path.join(userData, 'orchestrators');
+  const file = ctx.writeTapSettings({ userData, orchDir, electron: '/Apps/Herd quarters.app/Electron', env: { HOME: h, PATH: '' } });
   assert.strictEqual(file, ctx.settingsFile(userData));
   const settings = JSON.parse(fs.readFileSync(file, 'utf8'));
   assert.strictEqual(settings.statusLine.type, 'command');
@@ -173,6 +174,11 @@ test('the settings point the status line and PostCompact hook at the tap, quoted
   assert.deepStrictEqual(argv(settings.statusLine.command), ['/Apps/Herd quarters.app/Electron', ctx.TAP, 'status', ctx.contextDir(userData)]);
   const hook = settings.hooks.PostCompact[0].hooks[0];
   assert.deepStrictEqual(argv(hook.command), ['/Apps/Herd quarters.app/Electron', ctx.TAP, 'compact', ctx.contextDir(userData)]);
+  for (const event of ['UserPromptSubmit', 'SessionStart']) {
+    const people = settings.hooks[event][0].hooks[0];
+    assert.deepStrictEqual(argv(people.command), ['/Apps/Herd quarters.app/Electron', ctx.PEOPLE_HOOK, ctx.peopleSeenDir(userData), orchDir], event);
+    assert.ok(people.timeout > 0 && people.timeout <= 10, `${event} cannot hold up a prompt for long`);
+  }
   assert.ok(fs.statSync(ctx.contextDir(userData)).isDirectory());
 
   const bin = tmp();
@@ -180,6 +186,33 @@ test('the settings point the status line and PostCompact hook at the tap, quoted
   ctx.writeTapSettings({ userData, electron: '/E', env: { HOME: h, PATH: `/nowhere:${bin}` } });
   const again = JSON.parse(fs.readFileSync(file, 'utf8'));
   assert.deepStrictEqual(argv(again.statusLine.command).slice(0, 2), [path.join(bin, 'node'), ctx.TAP], 'a node on PATH is used directly');
+
+  // mise and Volta shims link `node` to one dispatcher that picks the tool by argv[0].
+  const shims = tmp();
+  fs.writeFileSync(path.join(bin, 'mise'), '#!/bin/sh\n', { mode: 0o755 });
+  fs.symlinkSync(path.join(bin, 'mise'), path.join(shims, 'node'));
+  assert.strictEqual(ctx.findNode({ PATH: shims }), path.join(shims, 'node'), 'the shim path, not the dispatcher');
+});
+
+test('the people hook says nothing and exits 0 when its node is gone', () => {
+  const userData = path.join(tmp(), 'Application Support');
+  const orchDir = path.join(userData, 'orchestrators');
+  fs.mkdirSync(path.join(orchDir, 'hq'), { recursive: true });
+  fs.writeFileSync(path.join(orchDir, 'hq', 'PEOPLE.md'), '# People\n');
+  const bin = tmp();
+  fs.writeFileSync(path.join(bin, 'node'), `#!/bin/sh\nexec '${process.execPath}' "$@"\n`, { mode: 0o755 });
+  const viaNode = JSON.parse(fs.readFileSync(ctx.writeTapSettings({ userData, orchDir, env: { HOME: home(null), PATH: bin } }), 'utf8'));
+  const viaElectron = JSON.parse(fs.readFileSync(ctx.writeTapSettings({ userData, orchDir, electron: path.join(tmp(), 'gone', 'Electron'), env: { HOME: home(null), PATH: '' } }), 'utf8'));
+  fs.rmSync(bin, { recursive: true });
+  const input = JSON.stringify({ session_id: 's', cwd: path.join(orchDir, 'hq'), hook_event_name: 'UserPromptSubmit', prompt: 'hi' });
+  for (const settings of [viaNode, viaElectron]) {
+    for (const event of ['UserPromptSubmit', 'SessionStart']) {
+      const r = spawnSync('/bin/sh', ['-c', settings.hooks[event][0].hooks[0].command], { input, encoding: 'utf8' });
+      assert.strictEqual(r.status, 0, event);
+      assert.strictEqual(r.stderr, '', event);
+      assert.strictEqual(r.stdout, '', event);
+    }
+  }
 });
 
 test('the tap works as the settings run it, through the shell', () => {

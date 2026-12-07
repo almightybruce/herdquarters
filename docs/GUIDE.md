@@ -125,6 +125,14 @@ trusted for Claude/Pi (Codex keeps its own trust/approval prompts),
 starts the boss and opens its terminal: you
 give it the task there, images included. Nothing else is opened.
 
+The folder also holds `PEOPLE.md`, which the office rewrites whenever someone
+sits down or leaves: the name on each desk next to its herdr agent name, so you
+can say "ask Patrik". Below the table, "Recent changes" lists who left and who
+took over an agent name (the last 20 changes, at most 7 days old, kept in
+`people-history.json` across restarts). A Claude boss is told about a change
+with your next message; a Pi or Codex boss has only its brief, which says to
+check that list before acting on a name.
+
 **Claude, Pi or Codex.** `orchestrator.json` has `"agent": "claude"`, `"pi"` or `"codex"`
 (missing means claude, so older orchestrators keep running Claude). The boss,
 its workers, QA and ops all start with that kind; the tab's tooltip shows it.

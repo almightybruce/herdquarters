@@ -46,6 +46,29 @@
     return { touch, assign, toJSON };
   }
 
-  const api = { createBook, KEEP_MS };
+  // PEOPLE.md rows of desks that vanished stay for holdMs, so one snapshot that
+  // misses an agent does not tell its boss that the person left. A held row
+  // goes at once when its agent name shows up on another desk (a takeover).
+  const HOLD_MS = 20 * 1000;
+  function createRosterHold({ holdMs = HOLD_MS, now = () => Date.now() } = {}) {
+    const held = new Map();
+    // live: [{ pane, slug, row }], row.agent the herdr agent name. Returns live plus the held ones.
+    function rows(live) {
+      const t = now();
+      const panes = new Set(live.map((e) => e.pane));
+      const agents = new Set(live.map((e) => `${e.slug}\0${e.row.agent}`));
+      for (const e of live) held.set(e.pane, { slug: e.slug, row: e.row, seen: t });
+      const out = [...live];
+      for (const [pane, e] of held) {
+        if (panes.has(pane)) continue;
+        if (t - e.seen > holdMs || agents.has(`${e.slug}\0${e.row.agent}`)) { held.delete(pane); continue; }
+        out.push({ pane, slug: e.slug, row: e.row });
+      }
+      return out;
+    }
+    return { rows };
+  }
+
+  const api = { createBook, createRosterHold, KEEP_MS, HOLD_MS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else window.officeCharacters = api;
 })();
