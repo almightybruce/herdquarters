@@ -33,15 +33,28 @@ checkout or in anyone else's worktree.
 Decide from the task which repos are involved. For each one, once:
 
 1. Create the worktree on your branch (or open it if it already exists) as a
-   new herdr workspace, without stealing focus:
+   new herdr workspace, without stealing focus. It starts from
+   {{base_desc}}. Run the block as one command:
 
    ```bash
-   herdr worktree create --cwd {{root}}/<repo> --branch {{branch}} --no-focus
-   # if it says the branch or worktree already exists:
-   herdr worktree open --cwd {{root}}/<repo> --branch {{branch}} --no-focus
+   r="{{root}}/<repo>"
+   {{base_commands}}
+     herdr worktree create --cwd "$r" --branch {{branch}} --base "$base" --no-focus
+   ```
+
+   If it says the branch or worktree already exists, open it instead:
+
+   ```bash
+   herdr worktree open --cwd "{{root}}/<repo>" --branch {{branch}} --no-focus
    ```
 
    The result names the new workspace (`result.workspace.workspace_id`).
+
+   {{base_fallback}}
+
+   The base is a commit, not a branch, so the new branch tracks nothing:
+   workers push it the first time with `git push -u origin HEAD` (the
+   preamble says so).
 
 2. Find its single pane and start {{agent_label}} in it, named after this
    orchestrator and the repo:
@@ -77,7 +90,9 @@ only one worktree per branch, and the office counts every
 in your tab.
 
 ```bash
-herdr worktree create --cwd {{root}}/<repo> --branch {{branch}}--<variant> --no-focus
+r="{{root}}/<repo>"
+{{base_commands}}
+  herdr worktree create --cwd "$r" --branch {{branch}}--<variant> --base "$base" --no-focus
 ```
 
 The worker there takes the repo's table name with `-<variant>` appended
@@ -90,10 +105,11 @@ room holds which variant and its branch, so they can check each one out.
 When your ticket is a parent with sub-tickets and the user asks you to
 implement one, its worktree may need the sub-ticket's own branch (the
 `implementing-tickets` skill picks one from the ticket). That is fine: create
-the worktree on that branch and start its worker under the repo's table name
-(with `-2`, `-3` if that name is taken). The office sees your worker there and
-keeps the room in your tab from then on. Never start a worker under another
-name, or the room ends up on the Office tab.
+the worktree with the step 1 block, using that branch, and start its worker
+under the repo's table name (with `-2`, `-3` if that name is taken). The
+office sees your worker there and keeps the room in your tab from then on.
+Never start a worker under another name, or the room ends up on the Office
+tab.
 
 ## Your task
 
@@ -187,6 +203,9 @@ then stop and wait; the answer arrives as your next prompt. When the task is
 finished, write the same kind of file with kind: done and a three-line summary
 (what changed, how you verified it, anything left), then stop. That inbox is
 the only place outside your worktree you may write.
+
+Push your branch the first time with `git push -u origin HEAD`; after that a
+plain `git push` goes to the same branch.
 
 Dev servers, watchers and anything else that keeps running go in their own
 visible terminal, never in the background of your session: `herdr tab create

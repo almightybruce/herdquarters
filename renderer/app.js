@@ -877,15 +877,17 @@ function createWorktree(floor) {
     title: `New worktree on ${escapeHtml(floor.name)}`,
     body: `
       <label>Branch<input id="wt-branch" type="text" placeholder="mia/my-change" autofocus></label>
-      <label>Base <span class="hint">(optional, defaults to the current HEAD)</span><input id="wt-base" type="text" placeholder="main"></label>
+      <label>Base <span class="hint">(optional, defaults to origin's default branch, fetched fresh)</span><input id="wt-base" type="text" placeholder="origin/main"></label>
       <p class="hint">Herdr creates the checkout under ~/.herdr/worktrees and opens it as a new room.</p>`,
     okLabel: 'Create',
+    busyLabel: 'Fetching origin…',
     onOk: async () => {
       const branch = document.getElementById('wt-branch').value.trim();
       const base = document.getElementById('wt-base').value.trim();
       if (!branch) throw new Error('Branch name is required.');
       const r = await window.office.worktree.create({ workspace_id: floor.sourceWorkspaceId, branch, base: base || null });
       if (!r.ok) throw new Error(r.error);
+      if (r.notice) showNotice(r.notice);
     },
   });
 }
@@ -958,26 +960,32 @@ function confirmRemove(room, floor) {
 
 const $modal = document.getElementById('modal');
 let modalOk = null, modalBodyClick = null;
-function showModal({ title, body, okLabel = 'OK', cancel = true, danger = false, onOk = null, onBodyClick = null }) {
+// busyLabel: shown on OK while onOk runs; Cancel, Escape and the backdrop wait
+// too, for work that a closed dialog would not stop.
+let modalBusy = false, modalBusyLabel = null;
+function showModal({ title, body, okLabel = 'OK', cancel = true, danger = false, onOk = null, onBodyClick = null, busyLabel = null }) {
   document.getElementById('modal-title').innerHTML = title;
   document.getElementById('modal-body').innerHTML = body;
   const $err = document.getElementById('modal-error'); $err.hidden = true;
   const $ok = document.getElementById('modal-ok');
   $ok.textContent = okLabel; $ok.className = `btn primary ${danger ? 'danger' : ''}`; $ok.disabled = false;
   document.getElementById('modal-cancel').hidden = !cancel;
-  modalOk = onOk; modalBodyClick = onBodyClick;
+  modalOk = onOk; modalBodyClick = onBodyClick; modalBusyLabel = busyLabel;
   $modal.hidden = false;
   $modal.querySelector('input[autofocus]')?.focus();
 }
-function hideModal() { $modal.hidden = true; modalOk = null; modalBodyClick = null; }
+function hideModal() { if (modalBusy) return; $modal.hidden = true; modalOk = null; modalBodyClick = null; }
 document.getElementById('modal-body').addEventListener('click', (e) => { modalBodyClick?.(e); });
 document.getElementById('modal-cancel').addEventListener('click', hideModal);
 document.getElementById('modal-ok').addEventListener('click', async () => {
   if (!modalOk) return hideModal();
   const $ok = document.getElementById('modal-ok'); const $err = document.getElementById('modal-error');
+  const $cancel = document.getElementById('modal-cancel'); const label = $ok.textContent;
   $ok.disabled = true;
-  try { await modalOk(); hideModal(); }
+  if (modalBusyLabel) { modalBusy = true; $cancel.disabled = true; $ok.textContent = modalBusyLabel; }
+  try { await modalOk(); modalBusy = false; hideModal(); }
   catch (err) { $err.textContent = String(err.message || err); $err.hidden = false; $ok.disabled = false; }
+  finally { modalBusy = false; $cancel.disabled = false; $ok.textContent = label; }
 });
 $modal.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') hideModal();

@@ -12,6 +12,7 @@ const { productName: APP_NAME } = require('./package.json');
 const { openInEditor } = require('./editor');
 const { findPullRequest } = require('./pr');
 const { createWorktreeLister } = require('./worktrees');
+const { baseForWorkspace } = require('./worktree-base');
 const { coalesce } = require('./coalesce');
 const { isRealDataFolder } = require('./data-folder');
 const { createFolderPicker } = require('./folder-picker');
@@ -522,8 +523,16 @@ const pickFolder = createFolderPicker((...args) => dialog.showOpenDialog(...args
 ipcMain.handle('pick-folder', (_e, { defaultPath } = {}) => pickFolder(win, defaultPath));
 ipcMain.handle('worktree-open', (_e, { workspace_id, path }) =>
   wt(() => client.request('worktree.open', { workspace_id, path, focus: true })));
-ipcMain.handle('worktree-create', (_e, { workspace_id, branch, base }) =>
-  wt(() => client.request('worktree.create', { workspace_id, branch, base: base || null, focus: true })));
+// No base: origin's default branch, fetched fresh (worktree-base.js); notice
+// says why it fell back to HEAD when that could not be done.
+ipcMain.handle('worktree-create', async (_e, { workspace_id, branch, base }) => {
+  let notice = null;
+  const r = await wt(async () => {
+    if (!process.env.OFFICE_FIXTURE) ({ base, notice } = await baseForWorkspace(client, workspace_id, base));
+    return client.request('worktree.create', { workspace_id, branch, base: base || null, focus: true });
+  });
+  return { ...r, notice };
+});
 ipcMain.handle('workspace-close', (_e, { workspace_id }) =>
   wt(() => client.request('workspace.close', { workspace_id })));
 ipcMain.handle('worktree-remove', (_e, { workspace_id, force }) =>

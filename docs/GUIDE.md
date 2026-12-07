@@ -97,6 +97,12 @@ Right-click a row in the sidebar, or a desk, pod sign or wall in the scene:
   linked worktrees Remove worktree from disk.
 - **Repo**: New worktree…, Closed worktrees…, Collapse/Expand, Open another repo.
 
+**New worktree…** starts the branch from origin's default branch, fetched
+fresh, unless you give a base (`worktree-base.js`). It passes herdr the commit,
+not `origin/main`, so the new branch tracks nothing and its first push is
+`git push -u origin HEAD`. If the fetch fails (offline, no remote), it falls
+back to the checkout's current HEAD and says so in the top bar.
+
 **Rename** sets the pane's label in herdr (so herdr shows it too). A named
 pane shows that name instead of the character and terminal title, in the
 sidebar, in reception and in the terminal
@@ -244,8 +250,9 @@ chips under the tabs (the row shows only when there are suggestions): a click se
 in `orchestrator.json` so it is not suggested again).
 
 The boss reads the task and decides which repos it needs. For each one it
-creates the worktree on the branch (`herdr worktree create`), which opens as
-a new room, starts a worker (the orchestrator's agent kind) in that room's pane, and works through
+creates the worktree on the branch (`herdr worktree create`), from origin's
+default branch fetched fresh (or the orchestrator's base, after a fetch),
+which opens as a new room, starts a worker (the orchestrator's agent kind) in that room's pane, and works through
 it with `herdr agent prompt`, `wait` and `read`. It never edits code itself
 and keeps `BOARD.md` as a short task summary. The office recognises the
 orchestrator's rooms by the branch: any checkout on that branch belongs to it

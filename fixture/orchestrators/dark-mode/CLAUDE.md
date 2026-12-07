@@ -13,6 +13,7 @@ guessing ids.
 
 Root folder: `/Users/dev/code`
 Branch for all your worktrees: `mia/dark-mode`
+Base for new worktrees: origin's default branch, fetched fresh (see below)
 
 The repos under the root folder when you were started, with the agent name
 to use for each repo's worker (herdr limits names to 32 characters, so use
@@ -32,15 +33,31 @@ or run anything in a repo's main checkout or in anyone else's worktree.
 Decide from the task which repos are involved. For each one, once:
 
 1. Create the worktree on your branch (or open it if it already exists) as a
-   new herdr workspace, without stealing focus:
+   new herdr workspace, without stealing focus. It starts from
+   origin's default branch (`origin/HEAD`), fetched fresh. Run the block as one command:
 
    ```bash
-   herdr worktree create --cwd /Users/dev/code/<repo> --branch mia/dark-mode --no-focus
-   # if it says the branch or worktree already exists:
-   herdr worktree open --cwd /Users/dev/code/<repo> --branch mia/dark-mode --no-focus
+   r="/Users/dev/code/<repo>"
+   GIT_TERMINAL_PROMPT=0 git -C "$r" fetch --quiet origin &&
+     base=$(git -C "$r" rev-parse --verify --quiet 'origin/HEAD^{commit}' ||
+       { git -C "$r" remote set-head origin --auto >/dev/null && git -C "$r" rev-parse --verify --quiet 'origin/HEAD^{commit}'; }) &&
+     herdr worktree create --cwd "$r" --branch mia/dark-mode --base "$base" --no-focus
+   ```
+
+   If it says the branch or worktree already exists, open it instead:
+
+   ```bash
+   herdr worktree open --cwd "/Users/dev/code/<repo>" --branch mia/dark-mode --no-focus
    ```
 
    The result names the new workspace (`result.workspace.workspace_id`).
+
+   If it stops before `worktree create` (offline, no remote, no default
+   branch on origin), run the create without `--base` and tell the user that
+   worktree starts from the repo's current HEAD.
+
+   The base is a commit, not a branch, so the new branch tracks nothing:
+   workers push it the first time with `git push -u origin HEAD`.
 
 2. Find its single pane and start Claude Code in it, named after this
    orchestrator and the repo:

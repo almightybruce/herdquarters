@@ -299,7 +299,7 @@
         <div id="wz-list" class="hint wz-repos"></div>
         <label>Worktree branch <span class="hint">(the boss creates it in each repo it needs)</span><input id="wz-branch" type="text" placeholder="mia/dark-mode"></label>
         <p id="wz-branch-warn" class="warn wz-warn" hidden></p>
-        <label>Base <span class="hint">(optional, defaults to each repo's current HEAD)</span><input id="wz-base" type="text" placeholder="main"></label>
+        <label>Base <span class="hint">(optional, defaults to origin's default branch, fetched fresh)</span><input id="wz-base" type="text" placeholder="origin/main"></label>
         <div class="wz-agent"><span class="hint">Agent for the boss, its workers, QA and ops</span>
           ${Object.entries(AGENT_LABELS).map(([k, label]) => `<label class="check"><input type="radio" name="wz-agent" value="${k}" ${k === savedAgent ? 'checked' : ''}> ${label} <code>${k}</code></label>`).join('')}
         </div>
