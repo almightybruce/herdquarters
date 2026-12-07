@@ -185,13 +185,105 @@ test('the settings point the status line and PostCompact hook at the tap, quoted
   fs.writeFileSync(path.join(bin, 'node'), '#!/bin/sh\n', { mode: 0o755 });
   ctx.writeTapSettings({ userData, electron: '/E', env: { HOME: h, PATH: `/nowhere:${bin}` } });
   const again = JSON.parse(fs.readFileSync(file, 'utf8'));
-  assert.deepStrictEqual(argv(again.statusLine.command).slice(0, 2), [path.join(bin, 'node'), ctx.TAP], 'a node on PATH is used directly');
+  assert.ok(again.statusLine.command.startsWith(`${ctx.nodeRunner({ node: path.join(bin, 'node'), electron: '/E' })} `), 'a node on PATH goes first');
+});
 
-  // mise and Volta shims link `node` to one dispatcher that picks the tool by argv[0].
-  const shims = tmp();
-  fs.writeFileSync(path.join(bin, 'mise'), '#!/bin/sh\n', { mode: 0o755 });
-  fs.symlinkSync(path.join(bin, 'mise'), path.join(shims, 'node'));
-  assert.strictEqual(ctx.findNode({ PATH: shims }), path.join(shims, 'node'), 'the shim path, not the dispatcher');
+// ---- which node runs the tap ----
+
+const exe = (file, target) => {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  if (target) fs.symlinkSync(target, file); else fs.writeFileSync(file, '#!/bin/sh\n', { mode: 0o755 });
+  return file;
+};
+
+// fnm's layout: node-versions/<v>/installation, a per-shell multishell link to one, and the default alias.
+function fakeFnm({ alias = true, node } = {}) {
+  const root = fs.realpathSync(tmp());
+  const installation = (v) => path.join(root, 'fnm', 'node-versions', v, 'installation');
+  exe(path.join(installation('v24.1.0'), 'bin', 'node'), node);
+  exe(path.join(installation('v24.2.0'), 'bin', 'node'), node);
+  fs.mkdirSync(path.join(root, 'fnm', 'aliases'), { recursive: true });
+  if (alias) fs.symlinkSync(installation('v24.2.0'), path.join(root, 'fnm', 'aliases', 'default'));
+  const shell = path.join(root, 'state', 'fnm_multishells', '5861_1796631151387');
+  fs.mkdirSync(path.dirname(shell), { recursive: true });
+  fs.symlinkSync(installation('v24.1.0'), shell);
+  return { root, installation, shell, alias: path.join(root, 'fnm', 'aliases', 'default', 'bin', 'node') };
+}
+
+test('a node from an fnm multishell becomes fnm’s default alias, which outlives the shell', () => {
+  const fnm = fakeFnm();
+  assert.strictEqual(ctx.findNode({ PATH: `${path.join(fnm.shell, 'bin')}:/usr/bin` }), fnm.alias);
+});
+
+test('without a default alias, the fnm version the multishell points at is used', () => {
+  const fnm = fakeFnm({ alias: false });
+  assert.strictEqual(ctx.findNode({ PATH: path.join(fnm.shell, 'bin') }), path.join(fnm.installation('v24.1.0'), 'bin', 'node'));
+});
+
+test('a multishell that is already gone is skipped for the next node on PATH', () => {
+  const fnm = fakeFnm();
+  fs.unlinkSync(fnm.shell);
+  const bin = path.join(tmp(), 'bin');
+  exe(path.join(bin, 'node'));
+  assert.strictEqual(ctx.findNode({ PATH: `${path.join(fnm.shell, 'bin')}:${bin}` }), path.join(bin, 'node'));
+  assert.strictEqual(ctx.findNode({ PATH: path.join(fnm.shell, 'bin') }), null);
+});
+
+test('shims and links of other version managers and Homebrew are kept as given', () => {
+  const root = tmp();
+  // mise and Volta dispatch on the name they were run by, so resolving them breaks node.
+  const mise = exe(path.join(root, 'mise', 'shims', 'node'), exe(path.join(root, 'bin', 'mise')));
+  const volta = exe(path.join(root, '.volta', 'bin', 'node'), exe(path.join(root, '.volta', 'bin', 'volta-shim')));
+  // brew cleanup removes old Cellar versions; bin/node always follows the current one.
+  const brew = exe(path.join(root, 'homebrew', 'bin', 'node'), exe(path.join(root, 'homebrew', 'Cellar', 'node', '25.0.0', 'bin', 'node')));
+  const nvm = exe(path.join(root, '.nvm', 'versions', 'node', 'v22.12.0', 'bin', 'node'));
+  for (const node of [mise, volta, brew, nvm]) {
+    assert.strictEqual(ctx.findNode({ PATH: path.dirname(node) }), node);
+  }
+});
+
+const runTap = (command, input, env) => {
+  const clean = { ...process.env, ...env };
+  delete clean.ELECTRON_RUN_AS_NODE;
+  delete clean.CLAUDE_CONFIG_DIR;
+  return execFileSync('/bin/sh', ['-c', command], { input, env: clean, encoding: 'utf8', timeout: 15_000 });
+};
+
+test('the settings from an fnm PATH run the tap through the shell, and still do once that node is uninstalled', () => {
+  const fnm = fakeFnm({ node: process.execPath });
+  const userData = path.join(tmp(), "Application Support", "o'ffice");
+  const h = home(null);
+  const env = { HOME: h, PATH: `${path.join(fnm.shell, 'bin')}:/usr/bin:/bin` };
+  const settings = JSON.parse(fs.readFileSync(ctx.writeTapSettings({ userData, electron: '/no/Electron', env }), 'utf8'));
+  assert.ok(settings.statusLine.command.includes(fnm.alias), 'the default alias is baked in, not the multishell');
+  assert.ok(!settings.statusLine.command.includes('fnm_multishells'));
+
+  const dir = ctx.contextDir(userData);
+  fs.unlinkSync(fnm.shell);
+  assert.strictEqual(runTap(settings.statusLine.command, JSON.stringify(STATUS), { HOME: h, HERDR_PANE_ID: 'w1:p1' }), 'Context 57%');
+  runTap(settings.hooks.PostCompact[0].hooks[0].command, JSON.stringify({ session_id: 's', trigger: 'auto' }), { HOME: h, HERDR_PANE_ID: 'w1:p1' });
+  const entry = ctx.readContexts(dir).get('w1:p1');
+  assert.strictEqual(entry.status.used_percentage, 57.4);
+  assert.strictEqual(entry.compact.trigger, 'auto');
+
+  // Uninstalled while agents run: the same command falls back to Electron as node (here the test's node).
+  const fallback = JSON.parse(fs.readFileSync(ctx.writeTapSettings({ userData, electron: process.execPath, env }), 'utf8'));
+  fs.rmSync(path.join(fnm.root, 'fnm'), { recursive: true });
+  const out = runTap(fallback.statusLine.command, JSON.stringify({ ...STATUS, context_window: { used_percentage: 12 } }), { HOME: h, HERDR_PANE_ID: 'w1:p2' });
+  assert.strictEqual(out, 'Context 12%');
+  runTap(fallback.hooks.PostCompact[0].hooks[0].command, '{}', { HOME: h, HERDR_PANE_ID: 'w1:p2' });
+  assert.strictEqual(ctx.readContexts(dir).get('w1:p2').status.used_percentage, 12);
+  assert.ok(ctx.readContexts(dir).get('w1:p2').compact.compactedAt > 0);
+});
+
+test('the runner quotes node and Electron paths with spaces and quotes', () => {
+  const root = path.join(fs.realpathSync(tmp()), "it's here");
+  const node = exe(path.join(root, 'n o', 'node'), process.execPath);
+  const runner = ctx.nodeRunner({ node, electron: '/gone/E' });
+  assert.strictEqual(execFileSync('/bin/sh', ['-c', `${runner} -p 1+1`], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin' } }).trim(), '2');
+  const echo = (r) => execFileSync('/bin/sh', ['-c', r.replace('ELECTRON_RUN_AS_NODE=1 "$n"', 'printf %s "$n"')], { encoding: 'utf8' });
+  assert.strictEqual(echo(runner), node);
+  assert.strictEqual(echo(ctx.nodeRunner({ node: path.join(root, 'gone'), electron: "/Apps/Herd'quarters.app/E" })), "/Apps/Herd'quarters.app/E");
 });
 
 test('the people hook says nothing and exits 0 when its node is gone', () => {
@@ -213,6 +305,32 @@ test('the people hook says nothing and exits 0 when its node is gone', () => {
       assert.strictEqual(r.stdout, '', event);
     }
   }
+});
+
+test('the people hook runs through the same lasting node, and Electron once that node is gone', () => {
+  const fnm = fakeFnm({ node: process.execPath });
+  const userData = path.join(tmp(), 'Application Support');
+  const orchDir = path.join(userData, 'orchestrators');
+  fs.mkdirSync(path.join(orchDir, 'hq'), { recursive: true });
+  fs.writeFileSync(path.join(orchDir, 'hq', 'PEOPLE.md'), '# People\n');
+  const env = { HOME: home(null), PATH: `${path.join(fnm.shell, 'bin')}:/usr/bin:/bin` };
+  const electron = path.join(fs.realpathSync(tmp()), 'Electron');
+  fs.writeFileSync(electron, `#!/bin/sh\necho "$ELECTRON_RUN_AS_NODE" > '${electron}.ran'\nexec '${process.execPath}' "$@"\n`, { mode: 0o755 });
+  const settings = JSON.parse(fs.readFileSync(ctx.writeTapSettings({ userData, orchDir, electron, env }), 'utf8'));
+  const expected = ctx.peopleHookCommand({ node: fnm.alias, electron, seenDir: ctx.peopleSeenDir(userData), orchDir });
+  const input = JSON.stringify({ session_id: 's', cwd: path.join(orchDir, 'hq'), hook_event_name: 'SessionStart', source: 'startup' });
+  for (const event of ['UserPromptSubmit', 'SessionStart']) {
+    const command = settings.hooks[event][0].hooks[0].command;
+    assert.strictEqual(command, expected, event);
+    assert.ok(!command.includes('fnm_multishells'), event);
+  }
+  const run = () => spawnSync('/bin/sh', ['-c', settings.hooks.SessionStart[0].hooks[0].command], { input, encoding: 'utf8' });
+  fs.unlinkSync(fnm.shell);
+  assert.strictEqual(run().status, 0);
+  assert.ok(!fs.existsSync(`${electron}.ran`), 'the fnm alias ran it');
+  fs.rmSync(path.join(fnm.root, 'fnm'), { recursive: true });
+  assert.strictEqual(run().status, 0);
+  assert.strictEqual(fs.readFileSync(`${electron}.ran`, 'utf8').trim(), '1', 'Electron ran it as node');
 });
 
 test('the tap works as the settings run it, through the shell', () => {

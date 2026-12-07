@@ -107,6 +107,11 @@ function ensureContextSettings() {
   } catch (err) { console.warn(`context: ${err.message}`); }
   return contextSettings;
 }
+// The node it names can be uninstalled or moved while the app runs; writes only when something changed.
+function refreshContextSettings() {
+  if (!contextSettings) return;
+  try { writeTapSettings({ userData: app.getPath('userData'), orchDir: orchestratorsDir() }); } catch (err) { console.warn(`context: ${err.message}`); }
+}
 function withContext(snapshot, askedAt) {
   if (!ensureContextSettings() || !snapshot) return snapshot;
   const dir = contextDir(app.getPath('userData'));
@@ -616,6 +621,7 @@ app.whenReady().then(() => {
   setInterval(refresh, 3000);
   // The assistant's clock: reminders, the morning brief and dreaming.
   setInterval(assistantClock, 30_000);
+  setInterval(refreshContextSettings, 60 * 60_000);
   updater.start();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });

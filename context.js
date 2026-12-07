@@ -16,19 +16,39 @@ const contextDir = (userData) => path.join(userData, 'context');
 const settingsFile = (userData) => path.join(userData, 'claude-context-settings.json');
 const peopleSeenDir = (userData) => path.join(userData, 'people-seen');
 
-// A real node starts in a tenth of the time Electron does; Electron as node is the fallback.
-// Kept as found: a version manager's shim may be a link to a dispatcher that reads argv[0].
+const isExecutableFile = (file) => {
+  try { fs.accessSync(file, fs.constants.X_OK); return fs.statSync(file).isFile(); } catch { return false; }
+};
+
+// fnm puts each shell's node under a fnm_multishells/<id> link that goes away
+// later; its default alias, or else the version that link points at, stays.
+// Other paths stay as given: mise and Volta shims need their own name to work.
+function lastingNode(file) {
+  const multishell = /^(.*\/fnm_multishells\/[^/]+)\/bin\/node$/.exec(file)?.[1];
+  if (!multishell) return file;
+  let installation;
+  try { installation = fs.realpathSync(multishell); } catch { return file; }
+  const fnmDir = /^(.*)\/node-versions\/[^/]+\/installation$/.exec(installation)?.[1];
+  const alias = fnmDir && path.join(fnmDir, 'aliases', 'default', 'bin', 'node');
+  if (alias && isExecutableFile(alias)) return alias;
+  const pinned = path.join(installation, 'bin', 'node');
+  return isExecutableFile(pinned) ? pinned : file;
+}
+
 function findNode(env = process.env) {
   for (const dir of String(env.PATH || '').split(path.delimiter)) {
     if (!dir) continue;
     const file = path.join(dir, 'node');
-    try { fs.accessSync(file, fs.constants.X_OK); if (fs.statSync(file).isFile()) return file; } catch { /* next */ }
+    if (isExecutableFile(file)) return lastingNode(file);
   }
   return null;
 }
 
+// A real node starts in a fraction of Electron's time, so it goes first; the
+// shell falls back to Electron as node if that node is gone by the time it runs.
 function nodeRunner({ node, electron }) {
-  return node ? shellQuote(node) : `ELECTRON_RUN_AS_NODE=1 ${shellQuote(electron)}`;
+  if (!node) return `ELECTRON_RUN_AS_NODE=1 ${shellQuote(electron)}`;
+  return `n=${shellQuote(node)}; [ -x "$n" ] || n=${shellQuote(electron)}; ELECTRON_RUN_AS_NODE=1 "$n"`;
 }
 
 function tapCommand({ node, electron, mode, dir }) {
@@ -62,7 +82,7 @@ function tapSettings({ dir, seenDir, orchDir, node, electron, env = process.env 
   };
 }
 
-// Rewritten on every app start, so it always points at this checkout's tap. Returns its path.
+// Written at app start and again every hour, so a node that went away is replaced. Returns its path.
 // orchDir: the store's orchestrators folder; without it there is no people hook.
 function writeTapSettings({ userData, orchDir, electron = process.execPath, env = process.env }) {
   const dir = contextDir(userData);
@@ -154,4 +174,4 @@ function pruneContexts(dir, names, snapshot, askedAt) {
   });
 }
 
-module.exports = { TAP, PEOPLE_HOOK, contextDir, settingsFile, peopleSeenDir, findNode, tapCommand, peopleHookCommand, tapSettings, writeTapSettings, contextFiles, readContexts, trackAgents, contextFor, attachContext, contextPayload, pruneContexts };
+module.exports = { TAP, PEOPLE_HOOK, contextDir, settingsFile, peopleSeenDir, findNode, lastingNode, nodeRunner, tapCommand, peopleHookCommand, tapSettings, writeTapSettings, contextFiles, readContexts, trackAgents, contextFor, attachContext, contextPayload, pruneContexts };
