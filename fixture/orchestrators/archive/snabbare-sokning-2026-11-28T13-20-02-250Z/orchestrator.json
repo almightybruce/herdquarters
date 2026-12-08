@@ -1,0 +1,31 @@
+{
+  "version": 2,
+  "name": "Snabbare sökning",
+  "slug": "snabbare-sokning",
+  "color": "#f0862e",
+  "status": "ended",
+  "created_at": "2026-11-22T13:20:02Z",
+  "boss": {
+    "workspace_id": null,
+    "pane_id": null,
+    "agent": "snabbare-sokning-boss",
+    "status": "not_started"
+  },
+  "root": "/Users/dev/code",
+  "branch": "mia/snabbare-sokning",
+  "base": null,
+  "repos": [
+    {
+      "name": "api",
+      "path": "/Users/dev/code/api",
+      "branch": "mia/snabbare-sokning"
+    },
+    {
+      "name": "web",
+      "path": "/Users/dev/code/web",
+      "branch": "mia/snabbare-sokning"
+    }
+  ],
+  "ended_at": "2026-11-28T13:20:02.250Z",
+  "ended_reason": "closed"
+}

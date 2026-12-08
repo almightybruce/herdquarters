@@ -458,7 +458,8 @@
     window.officeActions.showModal({
       title: 'Archived orchestrators',
       body: `
-        ${rows ? `<ul class="wt-list">${rows}</ul>` : '<p class="hint">Nothing archived.</p>'}
+        ${rows ? `<input id="ar-filter" class="ar-filter" type="text" placeholder="Filter by name" aria-label="Filter archived orchestrators by name" autocomplete="off" spellcheck="false" autofocus>
+        <div class="ar-results"><p id="ar-none" class="hint ar-none" role="status"></p><ul class="wt-list">${rows}</ul></div>` : '<p class="hint">Nothing archived.</p>'}
         <p class="hint">Restore gives the boss a new workspace and reopens its last conversation, with its board and inbox. Workers are not restarted: the boss reopens the worktrees it needs.</p>
         <div id="ar-progress" class="wz-progress" hidden></div>`,
       okLabel: 'Done', cancel: false,
@@ -466,6 +467,22 @@
         const $b = e.target.closest('button[data-action=restore]');
         if ($b && !$b.disabled) restore(list[Number($b.closest('.wt-row').dataset.i)]);
       },
+    });
+    const $filter = document.getElementById('ar-filter'); if (!$filter) return;
+    const $none = document.getElementById('ar-none'), $list = document.querySelector('#modal-body .wt-list');
+    // Keeps the card from shrinking, and the field from moving under the cursor, while it filters.
+    const $results = document.querySelector('#modal-body .ar-results'); $results.style.minHeight = `min(${$results.offsetHeight}px, 50vh)`;
+    const apply = () => {
+      const shown = new Set(window.officeView.archivedMatches(list, $filter.value));
+      for (const $row of $list.querySelectorAll('.wt-row')) $row.hidden = !shown.has(Number($row.dataset.i));
+      // Emptied rather than hidden: a live region is only announced if it was already there.
+      $none.textContent = shown.size ? '' : `No archived orchestrator matches “${$filter.value.trim()}”.`;
+    };
+    $filter.addEventListener('input', apply);
+    $filter.addEventListener('keydown', (e) => {
+      // Stopped here so the modal's own handler neither closes it (Escape) nor presses Done (Enter).
+      if (e.key === 'Escape' && $filter.value) { e.stopPropagation(); $filter.value = ''; apply(); }
+      if (e.key === 'Enter') e.stopPropagation();
     });
   }
 

@@ -1,0 +1,31 @@
+{
+  "version": 2,
+  "name": "Kids profile",
+  "slug": "kids-profile",
+  "color": "#f2c531",
+  "status": "ended",
+  "created_at": "2026-10-12T08:40:55Z",
+  "boss": {
+    "workspace_id": null,
+    "pane_id": null,
+    "agent": "kids-profile-boss",
+    "status": "not_started"
+  },
+  "root": "/Users/dev/code",
+  "branch": "mia/kids-profile",
+  "base": null,
+  "repos": [
+    {
+      "name": "api",
+      "path": "/Users/dev/code/api",
+      "branch": "mia/kids-profile"
+    },
+    {
+      "name": "web",
+      "path": "/Users/dev/code/web",
+      "branch": "mia/kids-profile"
+    }
+  ],
+  "ended_at": "2026-10-15T08:40:55.590Z",
+  "ended_reason": "closed"
+}

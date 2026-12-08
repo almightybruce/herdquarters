@@ -1,0 +1,26 @@
+{
+  "version": 2,
+  "name": "Flaky e2e tests",
+  "slug": "flaky-e2e-tests",
+  "color": "#38c172",
+  "status": "ended",
+  "created_at": "2026-10-29T09:18:40Z",
+  "boss": {
+    "workspace_id": null,
+    "pane_id": null,
+    "agent": "flaky-e2e-tests-boss",
+    "status": "not_started"
+  },
+  "root": "/Users/dev/code",
+  "branch": "mia/flaky-e2e-tests",
+  "base": null,
+  "repos": [
+    {
+      "name": "web",
+      "path": "/Users/dev/code/web",
+      "branch": "mia/flaky-e2e-tests"
+    }
+  ],
+  "ended_at": "2026-11-03T09:18:40.077Z",
+  "ended_reason": "closed"
+}

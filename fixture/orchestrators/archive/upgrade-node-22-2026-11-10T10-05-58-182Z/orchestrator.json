@@ -1,0 +1,36 @@
+{
+  "version": 2,
+  "name": "Upgrade Node 22",
+  "slug": "upgrade-node-22",
+  "color": "#8a5cf6",
+  "status": "ended",
+  "created_at": "2026-11-07T10:05:58Z",
+  "boss": {
+    "workspace_id": null,
+    "pane_id": null,
+    "agent": "upgrade-node-22-boss",
+    "status": "not_started"
+  },
+  "root": "/Users/dev/code",
+  "branch": "mia/upgrade-node-22",
+  "base": null,
+  "repos": [
+    {
+      "name": "api",
+      "path": "/Users/dev/code/api",
+      "branch": "mia/upgrade-node-22"
+    },
+    {
+      "name": "web",
+      "path": "/Users/dev/code/web",
+      "branch": "mia/upgrade-node-22"
+    },
+    {
+      "name": "infra",
+      "path": "/Users/dev/code/infra",
+      "branch": "mia/upgrade-node-22"
+    }
+  ],
+  "ended_at": "2026-11-10T10:05:58.182Z",
+  "ended_reason": "closed"
+}

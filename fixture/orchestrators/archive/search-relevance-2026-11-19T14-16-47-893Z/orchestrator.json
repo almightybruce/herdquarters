@@ -1,0 +1,26 @@
+{
+  "version": 2,
+  "name": "Search relevance",
+  "slug": "search-relevance",
+  "color": "#f2c531",
+  "status": "ended",
+  "created_at": "2026-11-14T14:16:47Z",
+  "boss": {
+    "workspace_id": null,
+    "pane_id": null,
+    "agent": "search-relevance-boss",
+    "status": "not_started"
+  },
+  "root": "/Users/dev/code",
+  "branch": "mia/search-relevance",
+  "base": null,
+  "repos": [
+    {
+      "name": "api",
+      "path": "/Users/dev/code/api",
+      "branch": "mia/search-relevance"
+    }
+  ],
+  "ended_at": "2026-11-19T14:16:47.893Z",
+  "ended_reason": "closed"
+}

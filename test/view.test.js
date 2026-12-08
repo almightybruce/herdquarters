@@ -51,6 +51,38 @@ test('the archive notice gives each orchestrator its own reason', () => {
     'Archived A: boss workspace is gone; B: its start was interrupted');
 });
 
+// The Archived orchestrators filter gives list indexes, so Restore on a shown row finds its orchestrator.
+const { archivedMatches } = require('../renderer/view');
+const archived = [{ name: 'Fix proxy' }, { name: 'Göteborg launch' }, { name: 'Dark mode' }, { name: 'ÅTGÄRDA LOGIN' }, { name: 'Proxy cache' }];
+
+test('an empty or blank filter shows every archived orchestrator', () => {
+  assert.deepStrictEqual(archivedMatches(archived, ''), [0, 1, 2, 3, 4]);
+  assert.deepStrictEqual(archivedMatches(archived, '   '), [0, 1, 2, 3, 4]);
+  assert.deepStrictEqual(archivedMatches(archived, undefined), [0, 1, 2, 3, 4]);
+});
+
+test('the filter matches anywhere in the name, ignoring case, and keeps the list indexes', () => {
+  assert.deepStrictEqual(archivedMatches(archived, 'proxy'), [0, 4]);
+  assert.deepStrictEqual(archivedMatches(archived, 'PROXY'), [0, 4]);
+  assert.deepStrictEqual(archivedMatches(archived, 'ark mo'), [2]);
+  assert.deepStrictEqual(archivedMatches(archived, ' dark '), [2], 'spaces around the text are ignored');
+});
+
+test('the filter folds case for å, ä and ö too', () => {
+  assert.deepStrictEqual(archivedMatches(archived, 'göt'), [1]);
+  assert.deepStrictEqual(archivedMatches(archived, 'GÖTEBORG'), [1]);
+  assert.deepStrictEqual(archivedMatches(archived, 'åtgärda'), [3]);
+  assert.deepStrictEqual(archivedMatches(archived, 'ot'), [], 'ö is its own letter, not an o');
+  assert.deepStrictEqual(archivedMatches([{ name: 'Go\u0308teborg' }], 'göt'), [0], 'a decomposed ö in the name matches a typed one');
+  assert.deepStrictEqual(archivedMatches([{ name: 'Göteborg' }], 'go\u0308t'), [0], 'a decomposed ö in the filter matches a composed name');
+});
+
+test('a filter nothing matches gives no indexes', () => {
+  assert.deepStrictEqual(archivedMatches(archived, 'billing'), []);
+  assert.deepStrictEqual(archivedMatches([], 'x'), []);
+  assert.deepStrictEqual(archivedMatches([{}], 'x'), [], 'an archive without a name matches nothing');
+});
+
 // ---- QA / Ops desks and alerts ----
 const { helperRole, seatsFor, seatSign, activeAlerts, newAlertKeys, recoveredAlerts } = require('../renderer/view');
 const boss = { slug: 'fix', color: '#fc3', name: 'Fix proxy', folder: '/data/orchestrators/fix' };

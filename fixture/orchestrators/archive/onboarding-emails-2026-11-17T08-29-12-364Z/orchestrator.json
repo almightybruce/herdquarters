@@ -1,0 +1,31 @@
+{
+  "version": 2,
+  "name": "Onboarding emails",
+  "slug": "onboarding-emails",
+  "color": "#ff7ab6",
+  "status": "ended",
+  "created_at": "2026-11-11T08:29:12Z",
+  "boss": {
+    "workspace_id": null,
+    "pane_id": null,
+    "agent": "onboarding-emails-boss",
+    "status": "not_started"
+  },
+  "root": "/Users/dev/code",
+  "branch": "mia/onboarding-emails",
+  "base": null,
+  "repos": [
+    {
+      "name": "api",
+      "path": "/Users/dev/code/api",
+      "branch": "mia/onboarding-emails"
+    },
+    {
+      "name": "web",
+      "path": "/Users/dev/code/web",
+      "branch": "mia/onboarding-emails"
+    }
+  ],
+  "ended_at": "2026-11-17T08:29:12.364Z",
+  "ended_reason": "closed"
+}

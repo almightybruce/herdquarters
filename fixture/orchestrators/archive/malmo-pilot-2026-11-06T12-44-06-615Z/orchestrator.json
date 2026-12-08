@@ -1,0 +1,26 @@
+{
+  "version": 2,
+  "name": "Malmö pilot",
+  "slug": "malmo-pilot",
+  "color": "#f0862e",
+  "status": "ended",
+  "created_at": "2026-11-02T12:44:06Z",
+  "boss": {
+    "workspace_id": null,
+    "pane_id": null,
+    "agent": "malmo-pilot-boss",
+    "status": "not_started"
+  },
+  "root": "/Users/dev/code",
+  "branch": "mia/malmo-pilot",
+  "base": null,
+  "repos": [
+    {
+      "name": "web",
+      "path": "/Users/dev/code/web",
+      "branch": "mia/malmo-pilot"
+    }
+  ],
+  "ended_at": "2026-11-06T12:44:06.615Z",
+  "ended_reason": "closed"
+}

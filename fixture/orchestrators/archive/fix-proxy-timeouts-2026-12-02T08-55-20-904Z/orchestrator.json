@@ -1,0 +1,26 @@
+{
+  "version": 2,
+  "name": "Fix proxy timeouts",
+  "slug": "fix-proxy-timeouts",
+  "color": "#2bb3a3",
+  "status": "ended",
+  "created_at": "2026-11-28T08:55:20Z",
+  "boss": {
+    "workspace_id": null,
+    "pane_id": null,
+    "agent": "fix-proxy-timeouts-boss",
+    "status": "not_started"
+  },
+  "root": "/Users/dev/code",
+  "branch": "mia/fix-proxy-timeouts",
+  "base": null,
+  "repos": [
+    {
+      "name": "infra",
+      "path": "/Users/dev/code/infra",
+      "branch": "mia/fix-proxy-timeouts"
+    }
+  ],
+  "ended_at": "2026-12-02T08:55:20.904Z",
+  "ended_reason": "closed"
+}

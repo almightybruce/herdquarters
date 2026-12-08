@@ -1,0 +1,26 @@
+{
+  "version": 2,
+  "name": "Översätt appen",
+  "slug": "oversatt-appen",
+  "color": "#e4573d",
+  "status": "ended",
+  "created_at": "2026-11-17T11:38:29Z",
+  "boss": {
+    "workspace_id": null,
+    "pane_id": null,
+    "agent": "oversatt-appen-boss",
+    "status": "not_started"
+  },
+  "root": "/Users/dev/code",
+  "branch": "mia/oversatt-appen",
+  "base": null,
+  "repos": [
+    {
+      "name": "web",
+      "path": "/Users/dev/code/web",
+      "branch": "mia/oversatt-appen"
+    }
+  ],
+  "ended_at": "2026-11-21T11:38:29.006Z",
+  "ended_reason": "boss workspace gone"
+}

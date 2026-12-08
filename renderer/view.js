@@ -52,6 +52,13 @@
     return `Archived ${archived.map((a) => `${a.name}: ${why(a.reason)}`).join('; ')}`;
   }
 
+  // NFC so an ö pasted from a macOS file name (o plus a combining mark) matches a typed one.
+  const fold = (s) => String(s ?? '').normalize('NFC').toLowerCase();
+  function archivedMatches(list, query) {
+    const q = fold(query).trim();
+    return (list || []).flatMap((a, i) => (fold(a?.name).includes(q) ? [i] : []));
+  }
+
   // Which helper an agent in a boss room is, by the folder it runs in (herdr
   // drops the agent name when the process is replaced; the folder stays).
   // o.folder is the boss's folder; the QA reviewer, ops agent and Slack watcher
@@ -261,6 +268,6 @@
     return { slugs, seen: next };
   }
 
-  const api = { justFinished, ticketCard, waitingCount, slackOnlyWaiting, officeFloors, orchestratorFloors, needsAttention, workerPose, helperPose, archivedNotice, orchestratorForBranch, orchestratorForRoom, fromWorker, helperRole, seatsFor, seatSign, activeAlerts, newAlertKeys, recoveredAlerts, slackWaiting, slackTicket, slackRings, deskRings, contextLevel, PILES, pileState, wantsCompact, batteryCharge, energyText, deskContext, SEATS };
+  const api = { justFinished, ticketCard, waitingCount, slackOnlyWaiting, officeFloors, orchestratorFloors, needsAttention, workerPose, helperPose, archivedNotice, archivedMatches, orchestratorForBranch, orchestratorForRoom, fromWorker, helperRole, seatsFor, seatSign, activeAlerts, newAlertKeys, recoveredAlerts, slackWaiting, slackTicket, slackRings, deskRings, contextLevel, PILES, pileState, wantsCompact, batteryCharge, energyText, deskContext, SEATS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else window.officeView = api;
 })();

@@ -319,7 +319,8 @@ that) is archived with a notice. See `../designs/orchestrator-tabs.md` and `../d
 
 **Restore** brings an archived orchestrator back: press **Restore…** on that
 notice, right-click **+**, or use the link in the new-orchestrator dialog. The
-list shows each one's branch, when and why it ended and its task count. Restore
+list shows each one's branch, when and why it ended and its task count; type in
+the field above it to narrow it by name (Escape clears the field). Restore
 moves the folder back, gives the boss a new workspace and reopens its last
 conversation there (`claude --resume` with the session id recorded while it
 ran, `pi --session` with the recorded session file, `codex resume` with its

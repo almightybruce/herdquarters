@@ -1,0 +1,31 @@
+{
+  "version": 2,
+  "name": "Göteborg launch",
+  "slug": "goteborg-launch",
+  "color": "#f2c531",
+  "status": "ended",
+  "created_at": "2026-12-02T16:41:09Z",
+  "boss": {
+    "workspace_id": null,
+    "pane_id": null,
+    "agent": "goteborg-launch-boss",
+    "status": "not_started"
+  },
+  "root": "/Users/dev/code",
+  "branch": "mia/goteborg-launch",
+  "base": null,
+  "repos": [
+    {
+      "name": "web",
+      "path": "/Users/dev/code/web",
+      "branch": "mia/goteborg-launch"
+    },
+    {
+      "name": "api",
+      "path": "/Users/dev/code/api",
+      "branch": "mia/goteborg-launch"
+    }
+  ],
+  "ended_at": "2026-12-04T16:41:09.512Z",
+  "ended_reason": "closed"
+}
