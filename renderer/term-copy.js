@@ -94,6 +94,12 @@
     return 0;
   }
 
+  // An xterm buffer line as rowBreak takes it.
+  function bufferRow(line, cols) {
+    if (!line) return { full: '', fills: false, used: 0 };
+    return { full: line.translateToString(false), fills: continues(line.getCell(cols - 1)?.getChars()), used: usedCells(line, cols) };
+  }
+
   // The current selection of an xterm Terminal as text, wrapped rows joined.
   function selectionText(term) {
     const pos = term.getSelectionPosition();
@@ -104,14 +110,12 @@
     for (let y = pos.start.y; y <= pos.end.y; y++) {
       const line = buf.getLine(y);
       const from = y === pos.start.y ? pos.start.x : 0, to = y === pos.end.y ? pos.end.x : cols;
-      rows.push(line
-        ? { text: line.translateToString(false, from, to), full: line.translateToString(false), fills: continues(line.getCell(cols - 1)?.getChars()), used: usedCells(line, cols) }
-        : { text: '', full: '', fills: false, used: 0 });
+      rows.push({ ...bufferRow(line, cols), text: line ? line.translateToString(false, from, to) : '' });
     }
     return joinSegments(rows.map((r, i) => ({ text: r.text, brk: i < rows.length - 1 ? rowBreak(r, rows[i + 1], cols) : null })));
   }
 
-  const api = { continues, rowBreak, joinSegments, joinRows, selectionText };
+  const api = { continues, indentOf, rowBreak, bufferRow, joinSegments, joinRows, selectionText };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.termCopy = api;
 })(typeof window !== 'undefined' ? window : globalThis);
