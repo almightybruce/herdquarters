@@ -19,10 +19,13 @@
   window.__inputs = [];
   window.__clip = { hasImage: false, hasText: false, text: '' };
   window.__opened = [];
+  window.__paths = [];
   window.office = {
     pathForFile: (file) => (file.name.endsWith('.png') ? '/Users/me/Desktop/' + file.name : ''),
     clipboardPeek: async () => { if (window.__clip instanceof Error) throw window.__clip; return window.__clip; },
     openExternal: async (url) => { window.__opened.push(url); return { ok: true }; },
+    pathKinds: async ({ paths }) => paths.map((text) => ({ text, kind: text === '/w/build/pr' ? 'dir' : null })),
+    openPath: async ({ text }) => { window.__paths.push(text); return { ok: true }; },
     term: {
       open: async ({ cols, rows }) => { window.__resized = [cols, rows]; window.__opens = (window.__opens || 0) + 1; return 's' + window.__opens; }, close: async () => {}, input: (_id, data) => window.__inputs.push(data),
       resize: (_id, cols, rows) => { window.__resized = [cols, rows]; }, scroll() {}, onData(cb) { window.office.term._emitFrame = (data) => cb({ id: 's' + window.__opens, data }); },
@@ -173,6 +176,33 @@ window.scenario = async function scenario() {
   await write('\x1b[10;1H⏺ see ' + splitUrl.slice(0, cols - 6) + '\x1b[11;1H  ' + splitUrl.slice(cols - 6, 2 * cols - 8) + '\x1b[12;1H' + pad('  ' + splitUrl.slice(2 * cols - 8) + ' and more'));
   const splitLinks = await new Promise((res) => window.termLinks.linkProvider(term, () => {}).provideLinks(11, (l) => res(l || [])));
   const linkSplit = { found: splitLinks.map((l) => [l.text, l.range]), expected: [[splitUrl, { start: { x: 7, y: 10 }, end: { x: 4, y: 12 } }]] };
+  // paths, through xterm's own hover: the underline and pointer follow Cmd, also after a
+  // frame redraws the row and when Cmd was down before the mouse arrived
+  await write('\x1b[14;1H  file /w/build/pr here');
+  const screen = term.element.querySelector('.xterm-screen');
+  const cell = term._core._renderService.dimensions.css.cell;
+  const box = screen.getBoundingClientRect();
+  const mouse = (type, x, y, metaKey = false) => screen.dispatchEvent(new MouseEvent(type, {
+    bubbles: true, button: 0, metaKey, clientX: box.left + (x + 0.5) * cell.width, clientY: box.top + (y + 0.5) * cell.height,
+  }));
+  const cmdKey = (type) => window.dispatchEvent(new KeyboardEvent(type, { key: 'Meta', metaKey: type === 'keydown' }));
+  const pointer = () => screen.classList.contains('xterm-cursor-pointer');
+  mouse('mousemove', 0, 0); await tick();
+  mouse('mousemove', 10, 13); await tick(100);
+  const cmdLink = { plain: pointer() };
+  cmdKey('keydown'); await tick();
+  cmdLink.cmd = pointer();
+  await write('\x1b[14;1H  file /w/build/pr here');
+  await tick(100);
+  cmdLink.afterFrame = pointer();
+  mouse('mousedown', 10, 13, true); mouse('mouseup', 10, 13, true); await tick();
+  cmdLink.opened = [...window.__paths];
+  cmdKey('keyup'); await tick();
+  cmdLink.released = pointer();
+  mouse('mousemove', 0, 0, true); await tick();
+  mouse('mousemove', 10, 13, true); await tick(100);
+  cmdLink.cmdWhileMoving = pointer();
+  screen.dispatchEvent(new MouseEvent('mouseleave')); await tick();
 
   // selection holds the output: a frame that rewrites row 4 waits until the selection clears
   const row = (y) => term.buffer.active.getLine(y).translateToString(false).trimEnd(); // herdr pads rows with real spaces
@@ -195,6 +225,6 @@ window.scenario = async function scenario() {
   const statusAfterExit = document.getElementById('term-status').textContent;
   await window.officeTerminal.open(desk2);
   const reopen = window.__opens - before;
-  return { fit, image, text, filePaste, drop, pasteFailed, copyWrapped, copyPlain, copyClaude, link, linkSplit, hold, doubleOpen, statusAfterExit, reopen, errors: window.__errors };
+  return { fit, image, text, filePaste, drop, pasteFailed, copyWrapped, copyPlain, copyClaude, link, linkSplit, cmdLink, hold, doubleOpen, statusAfterExit, reopen, errors: window.__errors };
 };
 </script>

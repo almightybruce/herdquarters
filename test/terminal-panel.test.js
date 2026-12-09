@@ -22,7 +22,7 @@ function run() {
 }
 
 test('terminal panel paste and copy', { skip: !fs.existsSync(electron) && 'electron not installed' }, () => {
-  const { fit, image, text, filePaste, drop, pasteFailed, copyWrapped, copyPlain, copyClaude, link, linkSplit, hold, doubleOpen, statusAfterExit, reopen, errors } = run();
+  const { fit, image, text, filePaste, drop, pasteFailed, copyWrapped, copyPlain, copyClaude, link, linkSplit, cmdLink, hold, doubleOpen, statusAfterExit, reopen, errors } = run();
   assert.deepStrictEqual(errors, [], 'renderer errors');
   // the last column is fully visible with a gutter on the right, and the pane was resized to match
   assert.ok(fit.textWidth <= fit.contentWidth, `text ${fit.textWidth}px is wider than the host's ${fit.contentWidth}px`);
@@ -76,6 +76,9 @@ test('terminal panel paste and copy', { skip: !fs.existsSync(electron) && 'elect
   assert.deepStrictEqual(link.opened, [copyWrapped.expected]);
   // a URL Claude Code split over indented rows is one link too
   assert.deepStrictEqual(linkSplit.found, linkSplit.expected);
+  // a path is underlined with a pointer only while Cmd is down, and a frame redrawing
+  // its row keeps that; Cmd+click opens it
+  assert.deepStrictEqual(cmdLink, { plain: false, cmd: true, afterFrame: true, opened: ['/w/build/pr'], released: false, cmdWhileMoving: true });
   // a frame arriving during a selection is held, then applied when the selection clears
   assert.strictEqual(hold.during, 'second');
   assert.strictEqual(hold.selection, 'first');

@@ -97,7 +97,7 @@ test('pathChecker() asks main once per pane and path, then again after a while',
   assert.deepStrictEqual(asked, [['w1:p1', ['a.js', 'e.g']], ['w2:p1', ['a.js']], ['w1:p1', ['a.js']]]);
 });
 
-test('a path on disk is a link that only Cmd+click opens, underlined only while Cmd is down', async () => {
+test('a path on disk is a link that only Cmd+click opens, not underlined while Cmd is up', async () => {
   const term = fakeTerm(['⏺ Screenshots are in /w/build/pr and src/a.js:12 (e.g.)'], 60);
   const opened = [];
   const asked = [];
@@ -112,10 +112,7 @@ test('a path on disk is a link that only Cmd+click opens, underlined only while 
     ['src/a.js:12', { start: { x: 38, y: 1 }, end: { x: 48, y: 1 } }],
   ]);
   const [dir, file] = links;
-  assert.deepStrictEqual(dir.decorations, { underline: false, pointerCursor: false });
-  dir.hover({ metaKey: true });
-  assert.deepStrictEqual(dir.decorations, { underline: true, pointerCursor: true });
-  dir.leave();
+  // Cmd follows key and mouse events in a window; test/terminal-panel covers that with real xterm
   assert.deepStrictEqual(dir.decorations, { underline: false, pointerCursor: false });
   dir.activate({ metaKey: false });
   assert.deepStrictEqual(opened, [], 'a plain click selects, it does not open');

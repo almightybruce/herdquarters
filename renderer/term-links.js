@@ -125,12 +125,21 @@
     return { start, end, text, cells };
   }
 
-  // The path link under the mouse; Cmd down or up shows or hides its underline.
+  // Path links are underlined only while Cmd is down. Cmd is tracked here rather than
+  // read in hover: xterm passes hover its last mouse event, which is stale when Cmd
+  // changed without a move, and every frame that redraws a row hovers its link afresh.
+  // Mouse events count too: a window without focus gets no key events.
   let hovered = null;
+  let cmd = false;
   const showPath = (link, on) => { link.decorations.underline = on; link.decorations.pointerCursor = on; };
+  function setCmd(on) {
+    if (on === cmd) return;
+    cmd = on;
+    if (hovered) showPath(hovered, on);
+  }
   if (typeof root.addEventListener === 'function') {
-    for (const type of ['keydown', 'keyup']) root.addEventListener(type, (ev) => { if (ev.key === 'Meta' && hovered) showPath(hovered, ev.type === 'keydown'); });
-    root.addEventListener('blur', () => { if (hovered) showPath(hovered, false); });
+    for (const type of ['keydown', 'keyup', 'mousemove', 'mousedown']) root.addEventListener(type, (ev) => setCmd(!!ev.metaKey), true);
+    root.addEventListener('blur', () => setCmd(false));
   }
 
   // xterm ILinkProvider; open(url) is called on click. With paths: { check(texts)
@@ -155,9 +164,10 @@
             const link = {
               range: { start: { x: a.x + 1, y: a.y + 1 }, end: { x: b.x + 1, y: b.y + 1 } },
               text: text.slice(f.start, f.end),
-              decorations: { underline: false, pointerCursor: false },
-              hover: (ev) => { hovered = link; showPath(link, !!ev?.metaKey); },
-              leave: () => { if (hovered === link) hovered = null; showPath(link, false); },
+              decorations: { underline: cmd, pointerCursor: cmd },
+              // xterm makes decorations live only after hover returns, so sync them after
+              hover: () => { hovered = link; queueMicrotask(() => { if (hovered === link) showPath(link, cmd); }); },
+              leave: () => { if (hovered === link) hovered = null; },
               activate: (ev) => { if (ev?.metaKey) paths.open({ path: f.path, line: f.line, col: f.col }); },
             };
             links.push(link);
