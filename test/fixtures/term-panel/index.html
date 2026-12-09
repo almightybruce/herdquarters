@@ -156,6 +156,12 @@ window.scenario = async function scenario() {
   const copyWrapped = { text: copy(), expected: long, selection: term.getSelection() };
   term.select(0, 2, cols + 6);
   const copyPlain = { text: copy(), selection: term.getSelection() };
+  // copy: a Claude Code answer that wrapped itself, the rest indented under ⏺;
+  // the first row stops short of a word that would not fit, the second is full
+  const para = ['w'.repeat(cols - 8) + ' end', 'next ' + 'v'.repeat(cols - 7), 'done.'];
+  await write('\x1b[6;1H' + pad('⏺ ' + para[0]) + '\x1b[7;1H  ' + para[1] + '\x1b[8;1H' + pad('  ' + para[2]));
+  term.select(2, 5, (cols - 2) + cols + 7);
+  const copyClaude = { text: copy(), expected: para.join(' ') };
 
   // links: the wrapped URL on rows 0-1 is one link, clicking it opens it
   const links = await new Promise((res) => window.termLinks.linkProvider(term, (u) => window.__opened.push(u)).provideLinks(2, (l) => res(l || [])));
@@ -183,6 +189,6 @@ window.scenario = async function scenario() {
   const statusAfterExit = document.getElementById('term-status').textContent;
   await window.officeTerminal.open(desk2);
   const reopen = window.__opens - before;
-  return { fit, image, text, filePaste, drop, pasteFailed, copyWrapped, copyPlain, link, hold, doubleOpen, statusAfterExit, reopen, errors: window.__errors };
+  return { fit, image, text, filePaste, drop, pasteFailed, copyWrapped, copyPlain, copyClaude, link, hold, doubleOpen, statusAfterExit, reopen, errors: window.__errors };
 };
 </script>

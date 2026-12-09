@@ -1,7 +1,8 @@
 // The terminal panel with real xterm in a hidden Electron window: pasting an
 // image sends Ctrl+V to the agent (it reads the clipboard itself), pasting a
 // copied file or dropping files types their paths, pasting text sends the
-// text, copying a line herdr wrapped over rows gives one line, and the columns
+// text, copying a line herdr wrapped over rows gives one line (and so does a
+// paragraph Claude Code wrapped and indented itself), and the columns
 // fit inside the host's padding.
 // Skipped where Electron cannot start.
 const test = require('node:test');
@@ -21,7 +22,7 @@ function run() {
 }
 
 test('terminal panel paste and copy', { skip: !fs.existsSync(electron) && 'electron not installed' }, () => {
-  const { fit, image, text, filePaste, drop, pasteFailed, copyWrapped, copyPlain, link, hold, doubleOpen, statusAfterExit, reopen, errors } = run();
+  const { fit, image, text, filePaste, drop, pasteFailed, copyWrapped, copyPlain, copyClaude, link, hold, doubleOpen, statusAfterExit, reopen, errors } = run();
   assert.deepStrictEqual(errors, [], 'renderer errors');
   // the last column is fully visible with a gutter on the right, and the pane was resized to match
   assert.ok(fit.textWidth <= fit.contentWidth, `text ${fit.textWidth}px is wider than the host's ${fit.contentWidth}px`);
@@ -65,6 +66,8 @@ test('terminal panel paste and copy', { skip: !fs.existsSync(electron) && 'elect
   assert.strictEqual(copyWrapped.text, copyWrapped.expected);
   // two separate lines keep their line break
   assert.strictEqual(copyPlain.text, 'first\nsecond');
+  // a paragraph Claude Code wrapped and indented copies as one line
+  assert.strictEqual(copyClaude.text, copyClaude.expected);
   // the wrapped URL is one clickable link spanning rows 1-2, and clicking opens it
   assert.strictEqual(link.count, 1);
   assert.strictEqual(link.text, copyWrapped.expected);
