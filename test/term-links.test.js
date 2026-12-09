@@ -1,7 +1,7 @@
 // URLs in the terminal are links, including ones herdr wrapped over rows.
 const test = require('node:test');
 const assert = require('node:assert');
-const { trimUrl, findUrls, linksFor, logicalLine, linkProvider } = require('../renderer/term-links');
+const { trimUrl, findUrls, findPaths, pathChecker, linksFor, logicalLine, linkProvider } = require('../renderer/term-links');
 
 test('findUrls() finds http and https links and leaves sentence punctuation out', () => {
   const text = 'see https://example.com/a?b=1&c=2. Or http://x.y/z, then (https://w.org/p) done';
@@ -70,4 +70,63 @@ test('a URL that ends a row Claude Code wrapped stops there, and the next row is
   assert.strictEqual(line.text.replace(/ +/g, ' ').trim(), '⏺ open https://a.b/c/d and then something else here');
   assert.deepStrictEqual((await provide(term, 2)).map((l) => l.text), ['https://a.b/c/d']);
   assert.deepStrictEqual((await provide(term, 4)).map((l) => [l.text, l.range]), [['https://x.y/z', { start: { x: 3, y: 4 }, end: { x: 15, y: 4 } }]]);
+});
+
+test('findPaths() finds absolute, home, relative and bare file paths with their line and column', () => {
+  const found = (t) => findPaths(t).map((p) => [p.path, p.line, p.col]);
+  assert.deepStrictEqual(found('e.g /Users/me/.herdr/worktrees/x/apple/build/print-863/pr'), [['e.g', null, null], ['/Users/me/.herdr/worktrees/x/apple/build/print-863/pr', null, null]]);
+  assert.deepStrictEqual(found('Update(renderer/term-copy.js) and main.js:42:7. Also (~/notes/todo.md), ./x.sh, ../up/a.txt:3'),
+    [['renderer/term-copy.js', null, null], ['main.js', 42, 7], ['~/notes/todo.md', null, null], ['./x.sh', null, null], ['../up/a.txt', 3, null]]);
+  assert.deepStrictEqual(found('see [docs/GUIDE.md] and {a/b}'), [['docs/GUIDE.md', null, null], ['a/b', null, null]]);
+});
+
+test('findPaths() leaves URLs to findUrls and covers :line:col in the link', () => {
+  const text = 'open https://example.com/a/b.html or /tmp/x.png, then src/a.js:12:3.';
+  assert.deepStrictEqual(findPaths(text).map((p) => text.slice(p.start, p.end)), ['/tmp/x.png', 'src/a.js:12:3']);
+});
+
+test('pathChecker() asks main once per pane and path, then again after a while', async () => {
+  let t = 0;
+  const asked = [];
+  const check = pathChecker(async (paneId, texts) => { asked.push([paneId, texts]); return texts.map((text) => ({ text, kind: text.endsWith('.js') ? 'file' : null })); }, { ttl: 100, now: () => t });
+  assert.deepStrictEqual([...(await check('w1:p1', ['a.js', 'e.g', 'a.js']))], [['a.js', 'file'], ['e.g', null]]);
+  await check('w1:p1', ['a.js', 'e.g']);
+  await check('w2:p1', ['a.js']);
+  t = 150;
+  await check('w1:p1', ['a.js']);
+  assert.deepStrictEqual(asked, [['w1:p1', ['a.js', 'e.g']], ['w2:p1', ['a.js']], ['w1:p1', ['a.js']]]);
+});
+
+test('a path on disk is a link that only Cmd+click opens, underlined only while Cmd is down', async () => {
+  const term = fakeTerm(['⏺ Screenshots are in /w/build/pr and src/a.js:12 (e.g.)'], 60);
+  const opened = [];
+  const asked = [];
+  const paths = {
+    check: async (texts) => { asked.push(...texts); return new Map(texts.map((t) => [t, ['/w/build/pr', 'src/a.js'].includes(t) ? 'dir' : null])); },
+    open: (p) => opened.push(p),
+  };
+  const links = await new Promise((res) => linkProvider(term, () => {}, paths).provideLinks(1, (l) => res(l || [])));
+  assert.deepStrictEqual(asked, ['/w/build/pr', 'src/a.js', 'e.g']);
+  assert.deepStrictEqual(links.map((l) => [l.text, l.range]), [
+    ['/w/build/pr', { start: { x: 22, y: 1 }, end: { x: 32, y: 1 } }],
+    ['src/a.js:12', { start: { x: 38, y: 1 }, end: { x: 48, y: 1 } }],
+  ]);
+  const [dir, file] = links;
+  assert.deepStrictEqual(dir.decorations, { underline: false, pointerCursor: false });
+  dir.hover({ metaKey: true });
+  assert.deepStrictEqual(dir.decorations, { underline: true, pointerCursor: true });
+  dir.leave();
+  assert.deepStrictEqual(dir.decorations, { underline: false, pointerCursor: false });
+  dir.activate({ metaKey: false });
+  assert.deepStrictEqual(opened, [], 'a plain click selects, it does not open');
+  dir.activate({ metaKey: true });
+  file.activate({ metaKey: true });
+  assert.deepStrictEqual(opened, [{ path: '/w/build/pr', line: null, col: null }, { path: 'src/a.js', line: 12, col: null }]);
+});
+
+test('without a path checker, or when it fails, URLs are still links', async () => {
+  const term = fakeTerm(['see https://x.y/z and /w/a.txt'], 40);
+  const get = (paths) => new Promise((res) => linkProvider(term, () => {}, paths).provideLinks(1, (l) => res((l || []).map((x) => x.text))));
+  assert.deepStrictEqual(await get(undefined), ['https://x.y/z']);
+  assert.deepStrictEqual(await get({ check: async () => { throw new Error('ipc gone'); }, open: () => {} }), ['https://x.y/z']);
 });

@@ -64,6 +64,17 @@ function raiseEditor({ cmd, folder }, { execFile = require('node:child_process')
   });
 }
 
+// Starts the editor detached, with no shell. Resolves once it has started;
+// raises its window once the CLI has handed over the target and exited.
+function launch(cmd, args, target, { spawn, env, raise }) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(cmd, args, { detached: true, stdio: 'ignore', env: envWithPath(env) });
+    child.once('error', (err) => reject(new Error(err.code === 'ENOENT' ? `Editor command not found: ${cmd}` : err.message)));
+    child.once('spawn', () => { child.unref(); resolve(); });
+    child.once('exit', () => { raise({ cmd, folder: target }).catch(() => {}); });
+  });
+}
+
 // Resolves once the editor is launched; rejects when the setting is bad, the
 // folder is missing or the command cannot start (unknown command, not executable).
 async function openInEditor({ editor, folder }, { spawn = require('node:child_process').spawn, fs = require('node:fs'), env = process.env, raise = raiseEditor } = {}) {
@@ -72,13 +83,32 @@ async function openInEditor({ editor, folder }, { spawn = require('node:child_pr
   let stat;
   try { stat = fs.statSync(folder); } catch { throw new Error(`Folder is gone: ${folder}`); }
   if (!stat.isDirectory()) throw new Error(`Not a folder: ${folder}`);
-  return new Promise((resolve, reject) => {
-    const child = spawn(cmd, [...args, folder], { detached: true, stdio: 'ignore', env: envWithPath(env) });
-    child.once('error', (err) => reject(new Error(err.code === 'ENOENT' ? `Editor command not found: ${cmd}` : err.message)));
-    child.once('spawn', () => { child.unref(); resolve(); });
-    // The CLI exits once the app has the folder; then the window exists to raise.
-    child.once('exit', () => { raise({ cmd, folder }).catch(() => {}); });
-  });
+  return launch(cmd, [...args, folder], folder, { spawn, env, raise });
 }
 
-module.exports = { parseEditor, openInEditor, envWithPath, raiseEditor, macAppFor, EXTRA_PATH };
+// The arguments that open file at a line (and column), for editors whose flag
+// is known; any other editor gets just the file.
+const GOTO_FLAG = new Set(['code', 'code-insiders', 'cursor', 'windsurf']);
+const COLON_LINE = new Set(['zed', 'subl']);
+const JETBRAINS = new Set(['idea', 'webstorm', 'pycharm', 'goland', 'rubymine', 'phpstorm', 'clion', 'rider']);
+function fileArgs(cmd, file, line, col) {
+  const name = path.basename(cmd);
+  if (!(line > 0)) return [file];
+  const at = `${file}:${line}${col > 0 ? `:${col}` : ''}`;
+  if (GOTO_FLAG.has(name)) return ['-g', at];
+  if (COLON_LINE.has(name)) return [at];
+  if (JETBRAINS.has(name)) return ['--line', String(line), ...(col > 0 ? ['--column', String(col)] : []), file];
+  return [file];
+}
+
+// Opens a file in the editor from settings, at line and col when given.
+async function openFileInEditor({ editor, file, line, col }, { spawn = require('node:child_process').spawn, fs = require('node:fs'), env = process.env, raise = raiseEditor } = {}) {
+  const { cmd, args } = parseEditor(editor);
+  if (!file || !path.isAbsolute(file)) throw new Error('No file to open.');
+  let stat;
+  try { stat = fs.statSync(file); } catch { throw new Error(`File is gone: ${file}`); }
+  if (!stat.isFile()) throw new Error(`Not a file: ${file}`);
+  return launch(cmd, [...args, ...fileArgs(cmd, file, line, col)], file, { spawn, env, raise });
+}
+
+module.exports = { parseEditor, openInEditor, openFileInEditor, fileArgs, envWithPath, raiseEditor, macAppFor, EXTRA_PATH };

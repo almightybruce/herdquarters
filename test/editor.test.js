@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { EventEmitter } = require('node:events');
-const { parseEditor, openInEditor, envWithPath, raiseEditor, macAppFor } = require('../editor');
+const { parseEditor, openInEditor, openFileInEditor, fileArgs, envWithPath, raiseEditor, macAppFor } = require('../editor');
 
 test('parseEditor() splits the command from its flags and refuses shell syntax', () => {
   assert.deepStrictEqual(parseEditor(' code '), { cmd: 'code', args: [] });
@@ -69,4 +69,24 @@ test('raiseEditor() unminimizes and activates known editors on macOS only', asyn
   assert.strictEqual(await raiseEditor({ cmd: 'myeditor', folder: '/tmp/x' }, { execFile, platform: 'darwin' }), false);
   assert.strictEqual(runs.length, 1);
   assert.strictEqual(macAppFor('cursor'), 'com.todesktop.230313mzl4w4u92');
+});
+
+test('fileArgs() opens a file at its line in editors whose flag is known, and just the file elsewhere', () => {
+  assert.deepStrictEqual(fileArgs('code', '/r/a.js', 12, 3), ['-g', '/r/a.js:12:3']);
+  assert.deepStrictEqual(fileArgs('/usr/local/bin/cursor', '/r/a.js', 12, null), ['-g', '/r/a.js:12']);
+  assert.deepStrictEqual(fileArgs('zed', '/r/a.js', 12, 3), ['/r/a.js:12:3']);
+  assert.deepStrictEqual(fileArgs('idea', '/r/a.js', 12, 3), ['--line', '12', '--column', '3', '/r/a.js']);
+  assert.deepStrictEqual(fileArgs('nvim-qt', '/r/a.js', 12, 3), ['/r/a.js']);
+  assert.deepStrictEqual(fileArgs('code', '/r/a.js', null, null), ['/r/a.js']);
+});
+
+test('openFileInEditor() runs the editor with its flags and the file at the line, and refuses what is not a file', async () => {
+  const { spawn, calls } = fakeSpawn('ok');
+  const fileFs = { statSync: () => ({ isFile: () => true }) };
+  await openFileInEditor({ editor: 'code -n', file: '/r/a.js', line: 7 }, { spawn, fs: fileFs, env: { PATH: '/usr/bin' } });
+  assert.strictEqual(calls[0].cmd, 'code');
+  assert.deepStrictEqual(calls[0].args, ['-n', '-g', '/r/a.js:7']);
+  assert.strictEqual(calls[0].opts.detached, true);
+  await assert.rejects(openFileInEditor({ editor: 'code', file: '/r/dir' }, { spawn, fs: { statSync: () => ({ isFile: () => false }) } }), /Not a file/);
+  await assert.rejects(openFileInEditor({ editor: 'code', file: 'rel.js' }, { spawn, fs: fileFs }), /No file/);
 });

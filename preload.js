@@ -84,6 +84,8 @@ contextBridge.exposeInMainWorld('office', {
   pathForFile: (file) => { try { return webUtils.getPathForFile(file); } catch { return ''; } },
   openExternal: (url) => ipcRenderer.invoke('open-external', url),
   openInEditor: (args) => ipcRenderer.invoke('open-in-editor', args),
+  pathKinds: (args) => ipcRenderer.invoke('path-kinds', args),
+  openPath: (args) => ipcRenderer.invoke('open-path', args),
   findPullRequest: (args) => ipcRenderer.invoke('pr-find', args),
   pane: {
     create: (args) => ipcRenderer.invoke('pane-create', args),

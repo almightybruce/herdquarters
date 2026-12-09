@@ -71,8 +71,17 @@
       ev.preventDefault(); ev.stopPropagation();
       term.clearSelection(); // copied; let the output move again
     }, true);
-    // URLs are links: click opens them in the browser (see term-links.js).
-    term.registerLinkProvider(window.termLinks.linkProvider(term, (url) => window.office.openExternal(url)));
+    // URLs are links: click opens them in the browser. Paths on disk are links
+    // that Cmd+click opens: Finder, the default app or the editor (see term-links.js).
+    const checkPaths = window.termLinks.pathChecker((paneId, paths) => window.office.pathKinds({ paneId, paths }));
+    term.registerLinkProvider(window.termLinks.linkProvider(term, (url) => window.office.openExternal(url), {
+      check: (texts) => (current ? checkPaths(current.paneId, texts) : Promise.resolve(new Map())),
+      open: async ({ path, line, col }) => {
+        if (!current) return;
+        const res = await window.office.openPath({ paneId: current.paneId, text: path, line, col, editor: window.officeSettings?.get().editor });
+        if (!res?.ok) showStatus(`${OPEN_FAILED}${path}: ${res?.error || 'unknown error'}`);
+      },
+    }));
     term.onSelectionChange(releaseHeld);
     term.attachCustomWheelEventHandler(onWheel);
     // If the pane turns mouse tracking on, undo it in xterm only so drag-select
@@ -128,9 +137,10 @@
   }
 
   const PASTE_FAILED = 'Paste failed: ';
+  const OPEN_FAILED = 'Could not open ';
   const NO_PATH = 'That file has no path on disk: save it first, or copy the image and paste with Cmd+V';
   function hideInputNotice() {
-    if ($status.textContent.startsWith(PASTE_FAILED) || $status.textContent === NO_PATH) hideStatus();
+    if ($status.textContent.startsWith(PASTE_FAILED) || $status.textContent.startsWith(OPEN_FAILED) || $status.textContent === NO_PATH) hideStatus();
   }
 
   async function pasteFromClipboard() {

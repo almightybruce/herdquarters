@@ -3,7 +3,9 @@
 // term-copy.js), so a URL that wraps would be two broken links. This provider
 // joins the rows of a logical line the way copying does (a URL Claude Code
 // split goes on without the next row's indent), finds URLs in it and maps them
-// back to buffer cells.
+// back to buffer cells. Paths are links too, opened with Cmd+click (a plain
+// click and drag still selects): which are on disk and what opens them is
+// main's business (paths.js).
 (function (root) {
   const { indentOf, rowBreak, bufferRow } = root.termCopy || (typeof require !== 'undefined' && require('./term-copy'));
   const URL_RE = /https?:\/\/[^\s<>"'`{}|\\^\[\]]+/g;
@@ -28,6 +30,59 @@
       if (url.length > 'https://'.length) out.push({ url, start: m.index, end: m.index + url.length });
     }
     return out;
+  }
+
+  // As trimUrl, and a ] or } the path did not open goes too ("[docs/a.md]").
+  const count = (s, c) => s.split(c).length - 1;
+  function trimPath(p) {
+    let u = trimUrl(p);
+    while (/[\]}]$/.test(u) && count(u, u.at(-1) === ']' ? '[' : '{') < count(u, u.at(-1))) u = trimUrl(u.slice(0, -1));
+    return u;
+  }
+
+  // What could be a path: absolute, ~/, ./ or ../; a/b; or a file name with an
+  // extension. Then an optional :line or :line:col.
+  const PATH_RE = /(?:~|\.{1,2})?\/[^\s'"`<>|]+|[\w.@+-]+(?:\/[\w.@+-]+)+\/?(?::\d+(?::\d+)?)?|[\w@+-][\w.@+-]*\.[A-Za-z][\w-]{0,15}(?::\d+(?::\d+)?)?/g;
+  const MAX_PATHS = 32;
+
+  // Paths in a logical line that are not part of a URL: [{ path, line, col,
+  // start, end }], start..end (exclusive) covering any :line:col too.
+  function findPaths(text, urls = findUrls(text)) {
+    const out = [];
+    for (const m of text.matchAll(PATH_RE)) {
+      if (out.length >= MAX_PATHS) break;
+      const found = trimPath(m[0]);
+      const start = m.index, end = start + found.length;
+      if (urls.some((u) => start < u.end && end > u.start)) continue;
+      const at = found.match(/^(.*?):(\d+)(?::(\d+))?$/);
+      const path = at ? at[1] : found;
+      if (!/[\w]/.test(path) || /^\.{1,2}\/?$/.test(path)) continue;
+      out.push({ path, line: at ? Number(at[2]) : null, col: at && at[3] ? Number(at[3]) : null, start, end });
+    }
+    return out;
+  }
+
+  // ask(paneId, texts) → [{ text, kind }] from main, each answer remembered
+  // for ttl ms per pane: hovering asks for every line the mouse crosses.
+  function pathChecker(ask, { ttl = 10_000, now = () => Date.now(), max = 2000 } = {}) {
+    const seen = new Map();
+    return async (paneId, texts) => {
+      const t = now();
+      const kinds = new Map();
+      const missing = [];
+      for (const text of new Set(texts)) {
+        const hit = seen.get(`${paneId}\0${text}`);
+        if (hit && t - hit.at < ttl) kinds.set(text, hit.kind); else missing.push(text);
+      }
+      if (missing.length) {
+        if (seen.size > max) seen.clear();
+        for (const { text, kind } of (await ask(paneId, missing)) || []) {
+          seen.set(`${paneId}\0${text}`, { kind, at: t });
+          kinds.set(text, kind);
+        }
+      }
+      return kinds;
+    };
   }
 
   // Links of a logical line as xterm ILink ranges (1-based, end inclusive).
@@ -70,22 +125,49 @@
     return { start, end, text, cells };
   }
 
-  // xterm ILinkProvider; open(url) is called on click.
-  function linkProvider(term, open) {
+  // The path link under the mouse; Cmd down or up shows or hides its underline.
+  let hovered = null;
+  const showPath = (link, on) => { link.decorations.underline = on; link.decorations.pointerCursor = on; };
+  if (typeof root.addEventListener === 'function') {
+    for (const type of ['keydown', 'keyup']) root.addEventListener(type, (ev) => { if (ev.key === 'Meta' && hovered) showPath(hovered, ev.type === 'keydown'); });
+    root.addEventListener('blur', () => { if (hovered) showPath(hovered, false); });
+  }
+
+  // xterm ILinkProvider; open(url) is called on click. With paths: { check(texts)
+  // → Promise<Map text → 'file' | 'dir' | null>, open({ path, line, col }) },
+  // paths on disk are links that Cmd+click opens.
+  function linkProvider(term, open, paths) {
     return {
       provideLinks(bufferLineNumber, callback) {
         const { text, cells } = logicalLine(term, bufferLineNumber - 1);
+        const urls = findUrls(text);
         const links = linksFor(text, cells).map(({ url, range }) => ({
           range, text: url,
           decorations: { underline: true, pointerCursor: true },
           activate: () => open(url),
         }));
-        callback(links.length ? links : undefined);
+        const found = paths ? findPaths(text, urls) : [];
+        if (!found.length) { callback(links.length ? links : undefined); return; }
+        paths.check(found.map((f) => f.path)).then((kinds) => {
+          for (const f of found) {
+            if (!kinds.get(f.path)) continue;
+            const a = cells[f.start], b = cells[f.end - 1];
+            const link = {
+              range: { start: { x: a.x + 1, y: a.y + 1 }, end: { x: b.x + 1, y: b.y + 1 } },
+              text: text.slice(f.start, f.end),
+              decorations: { underline: false, pointerCursor: false },
+              hover: (ev) => { hovered = link; showPath(link, !!ev?.metaKey); },
+              leave: () => { if (hovered === link) hovered = null; showPath(link, false); },
+              activate: (ev) => { if (ev?.metaKey) paths.open({ path: f.path, line: f.line, col: f.col }); },
+            };
+            links.push(link);
+          }
+        }, () => {}).finally(() => callback(links.length ? links : undefined));
       },
     };
   }
 
-  const api = { trimUrl, findUrls, linksFor, logicalLine, linkProvider };
+  const api = { trimUrl, findUrls, findPaths, pathChecker, linksFor, logicalLine, linkProvider };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.termLinks = api;
 })(typeof window !== 'undefined' ? window : globalThis);

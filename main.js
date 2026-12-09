@@ -9,7 +9,8 @@ const { AssistantStore, runAssistant } = require('./assistant');
 const { AssistantSession } = require('./assistant-session');
 const { NotesStore, dueNotes } = require('./notes');
 const { productName: APP_NAME } = require('./package.json');
-const { openInEditor } = require('./editor');
+const { openInEditor, openFileInEditor } = require('./editor');
+const { pathKinds, openFoundPath } = require('./paths');
 const { findPullRequest } = require('./pr');
 const { createWorktreeLister } = require('./worktrees');
 const { baseForWorkspace } = require('./worktree-base');
@@ -561,6 +562,21 @@ ipcMain.handle('open-external', (_e, url) => {
 ipcMain.handle('open-in-editor', async (_e, { editor, folder }) => {
   try { await openInEditor({ editor, folder }); return { ok: true }; }
   catch (err) { return { ok: false, error: String(err.message || err) }; }
+});
+
+// Paths in the terminal panel: which of them are on disk, and Cmd+click to
+// open one (paths.js). Relative ones are from the pane's folder, as herdr last
+// reported it, not from anything the renderer says.
+const paneCwd = (paneId) => {
+  const pane = (lastGood?.panes || []).find((p) => p.pane_id === paneId);
+  return pane?.foreground_cwd || pane?.cwd || null;
+};
+ipcMain.handle('path-kinds', async (_e, { paneId, paths }) => pathKinds(paths, paneCwd(paneId)));
+ipcMain.handle('open-path', async (_e, { paneId, text, line, col, editor }) => {
+  try {
+    const how = await openFoundPath({ text, line, col }, paneCwd(paneId), { shell, openFile: (f) => openFileInEditor({ editor, ...f }) });
+    return { ok: true, how };
+  } catch (err) { return { ok: false, error: String(err.message || err) }; }
 });
 
 // The PR of the branch checked out in a folder, via the GitHub CLI.

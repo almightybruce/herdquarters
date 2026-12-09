@@ -39,7 +39,12 @@ the rows herdr wrapped a long line over (herdr redraws each row with a cursor
 move, so xterm alone would break a long URL at every row), and the rows of a
 paragraph Claude Code wrapped and indented itself; list items, code and table
 rows keep their line breaks. URLs are links: click one to open it in the
-browser. While text is selected the frames are
+browser. Paths are links too: hold Cmd to see them underlined and Cmd+click one
+to open it. A folder opens in Finder, a picture, PDF, video or sound file in
+its app, and any other file in the editor from settings, at the line for
+`file:12` or `file:12:3` (VS Code, Cursor, Windsurf, Zed, Sublime Text and the
+JetBrains IDEs). A relative path is taken from the pane's folder. App bundles
+and installers are only shown in Finder, never opened. While text is selected the frames are
 held so the highlight stays on what you selected; copying, clicking, typing or
 scrolling releases them. Hover a desk to see the last lines of its screen
 without opening it.
