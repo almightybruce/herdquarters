@@ -36,8 +36,10 @@ in Finder pastes as its path instead, and files dropped on the panel (it gets
 a dashed outline while you drag) type their paths; Claude Code attaches a path
 to an image as the picture. Copying joins
 the rows herdr wrapped a long line over (herdr redraws each row with a cursor
-move, so xterm alone would break a long URL at every row). URLs are links:
-click one to open it in the browser. While text is selected the frames are
+move, so xterm alone would break a long URL at every row), and the rows of a
+paragraph Claude Code wrapped and indented itself; list items, code and table
+rows keep their line breaks. URLs are links: click one to open it in the
+browser. While text is selected the frames are
 held so the highlight stays on what you selected; copying, clicking, typing or
 scrolling releases them. Hover a desk to see the last lines of its screen
 without opening it.
