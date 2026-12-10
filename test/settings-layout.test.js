@@ -191,3 +191,12 @@ test('context shows on desks on a fresh install and can be turned off', () => {
   assert.strictEqual(fresh.saved().contextOnDesks, false);
   assert.strictEqual(load({ contextOnDesks: false }).settings.get().contextOnDesks, false);
 });
+
+test('the model signs are on on a fresh install, and the box follows the setting', () => {
+  const { settings, $pop } = load();
+  assert.strictEqual(settings.get().modelSigns, true);
+  assert.strictEqual($pop.els['#set-model-signs'].checked, true);
+  settings.set({ modelSigns: false });
+  assert.strictEqual($pop.els['#set-model-signs'].checked, false);
+  assert.strictEqual(load({ modelSigns: false }).$pop.els['#set-model-signs'].checked, false);
+});

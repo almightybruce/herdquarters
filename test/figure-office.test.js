@@ -346,3 +346,30 @@ test('reduced motion stops the eyes turning and the chicks and stars circling, a
   assert.match(reduced.slice(0, reduced.indexOf('\n}')), /:is\(\.dizzy-eyes \.spin, \.dizzy-birds \.orbit\) \{ animation: none; \}/);
   assert.doesNotMatch(css, /sweat|puff/);
 });
+
+test('a desk with a model has a sign under it naming the model and effort', () => {
+  const w = load();
+  const plain = w.figureOfficeSVG('working', 0);
+  const signed = w.figureOfficeSVG('working', 0, { model: 'claude-opus-5-5', effort: 'high' });
+  assert.match(plain, /viewBox="0 0 44 54"/);
+  assert.match(signed, /viewBox="0 0 44 60" width="132" height="180"/);
+  const sign = group(signed, '<g class="model-sign">');
+  assert.match(sign, />Opus<\/tspan>/);
+  assert.match(sign, /> · high<\/tspan>/);
+  assert.match(group(w.figureOfficeSVG('idle', 1, { model: 'claude-sonnet-5-5', effort: 'medium' }), '<g class="model-sign">'), /Sonnet.* · med</);
+  assert.doesNotMatch(group(w.figureOfficeSVG('idle', 1, { model: 'claude-haiku-5-5' }), '<g class="model-sign">'), / · /);
+});
+
+test('no sign at an empty desk or without a model', () => {
+  const w = load();
+  assert.doesNotMatch(w.figureOfficeSVG('empty', 0, { model: 'claude-opus-5-5', effort: 'high' }), /model-sign/);
+  assert.doesNotMatch(w.figureOfficeSVG('working', 0, { model: null, effort: 'high' }), /model-sign/);
+});
+
+test('an unknown model shows its id, shortened and escaped', () => {
+  const w = load();
+  const sign = group(w.figureOfficeSVG('working', 0, { model: 'claude-<b>mystery-model', effort: 'ultra-deep' }), '<g class="model-sign">');
+  assert.match(sign, />&lt;b&gt;myst…<\/tspan>/);
+  assert.match(sign, /> · ultr…<\/tspan>/);
+  assert.doesNotMatch(sign, /<b>/);
+});
