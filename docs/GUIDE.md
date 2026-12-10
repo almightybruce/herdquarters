@@ -408,7 +408,9 @@ floor. Desks carry the character's name on the nameplate; the pane's title
 shows on hover and in the terminal header. People face you from behind
 their desk: working types at a glowing laptop, idle leans back with eyes
 shut, blocked and alert stand up with a hand raised, and done climbs onto
-the desk to wave.
+the desk to wave. A sign on the floor in front of a Claude agent's desk
+names its model and effort ("Opus · high"), read from the newest reply in
+its Claude Code transcript.
 A desk's terminal opens beside the office (split view) or takes the whole
 window, as set in settings; **⤢** in the terminal header switches on the spot.
 In split view, drag the divider between the office and the terminal to resize
@@ -509,8 +511,8 @@ PiPi's bird to Theme too.
 The settings button on the menu bar in reception opens settings: the style, the theme, office size (zooms
 the office and reception, not the terminal), whether the terminal opens as a
 split panel beside the office (the default) or takes the full window, the
-split panel width, the workspace sidebar, the editor command for "Open in
-editor", the alert sound, plan usage (what it shows and how often it checks), updates (Ask or Automatic, see
+split panel width, the workspace sidebar, the model and effort signs under
+the desks, the editor command for "Open in editor", the alert sound, plan usage (what it shows and how often it checks), updates (Ask or Automatic, see
 [the Dock app](#the-dock-app-and-updates)), and the two orchestrator options above (boss
 instructions and QA review). The ⤢ button in the terminal header toggles split
 and full on the spot. Dragging the divider between the office and the split

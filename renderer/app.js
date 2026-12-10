@@ -163,6 +163,8 @@ function buildModel(snapshot) {
         title: pane.label || agent?.terminal_title_stripped || agent?.name || (agent ? agent.agent : 'shell'),
         agentKind: agent?.agent || null,
         context: agent?.context || null,
+        model: agent?.model || null,
+        effort: agent?.effort || null,
         agentName: agent?.name || null,
         kind: agent ? 'agent' : 'shell',
         cwd: pane.foreground_cwd || pane.cwd || '',
@@ -323,11 +325,13 @@ function applyView() {
 function currentLayout() { return 'office'; }
 // The Move HQ location the office is in (location-art.js); 'office' is today's look.
 const currentLocation = () => window.officeLocationArt?.current() || 'office';
+const showModel = (desk) => !!desk.model && window.officeSettings?.get().modelSigns !== false;
 // hangUp: the desk was on a call (working) until now, so the idle scene opens with the hang-up.
 // ctx: how full the agent's context window is, as the settings show it (see deskCtx).
 function deskSVG(desk, { hangUp = false, ring = false, ctx = null } = {}) {
   const phone = desk.role === 'slack';
   const opts = { boss: desk.role === 'boss', tag: desk.role === 'worker' || desk.role === 'qa' || desk.role === 'ops' || phone ? desk.orch?.color : null, phone, ring, hangUp, ctx, wear: window.officeLocationArt?.wear() };
+  if (showModel(desk)) Object.assign(opts, { model: desk.model, effort: desk.effort });
   return currentLayout() === 'office' ? figureOfficeSVG(desk.pose, desk.character ?? 0, opts) : figureSVG(desk.pose, desk.character ?? 0, opts);
 }
 // What figure-office.js draws for a desk's context (Settings > Appearance >
@@ -447,7 +451,7 @@ function renderBuilding(floors) {
       for (const desk of room.desks) {
         const ring = window.officeView.deskRings(desk);
         const $desk = upsert($desks, desk.id, 'div', `desk pose-${desk.pose} ${desk.seat ? `seat seat-${desk.role}` : ''} ${desk.focused ? 'focused' : ''} ${window.officeTerminal?.isOpenFor(desk.id) ? 'open' : ''} ${ring ? 'ringing' : ''}`);
-        const roleKey = `${desk.role || ''}:${desk.orch?.color || ''}`;
+        const roleKey = `${desk.role || ''}:${desk.orch?.color || ''}:${showModel(desk) ? `${desk.model}:${desk.effort}` : ''}`;
         const cx = window.officeView.deskContext($desk._ctx, desk.context);
         $desk._ctx = cx.state;
         const ctx = deskCtx(cx, ctxPrefs);
